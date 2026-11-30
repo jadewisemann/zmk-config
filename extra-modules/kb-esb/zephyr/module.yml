@@ -1,0 +1,6 @@
+name: kb-esb
+build:
+  cmake: .
+  kconfig: Kconfig
+  settings:
+    dts_root: .
