@@ -3,6 +3,7 @@
 
     yq -o=json devices.yaml | python3 scripts/matrix.py          # matrix JSON
     yq -o=json devices.yaml | python3 scripts/matrix.py --check  # validate only
+    yq -o=json devices.yaml | python3 scripts/matrix.py --nightly  # nightly esb2 matrix
 
 Every firmware = shield/board defaults + mode files (config/modes) + the
 device's own files (config/devices/<id>). Paths in the output are relative to
@@ -13,8 +14,14 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = {"ble": "config", "bleright": "config", "bledongle": "config", "usb": "config", "esb": "config-esb"}
-NO_BLE = {"esb", "usb"}  # builds without the &bt behavior
+MANIFEST = {"ble": "config", "bleright": "config", "bledongle": "config", "usb": "config",
+            "esb": "config-esb", "esb2": "config"}
+NO_BLE = {"esb", "esb2", "usb"}  # builds without the &bt behavior
+# Local Zephyr modules (extra-modules/<name>) each mode builds with. Their
+# Kconfig options stay off unless a .conf enables them.
+MODULES = {"esb": ["hfxo-always-on"], "esb2": ["kb-esb"]}
+# Nightly-only modes, built for every keyboard that has the mode they replace.
+NIGHTLY = {"esb2": "esb"}
 
 
 def mode(*names):
@@ -49,6 +56,12 @@ def targets(dev_id, dev, dongle_board):
             yield m, "right", board, f"{shield}_right", mode("half", "esb", "esb_half", "esb_right") + half, esb
             yield (m, "dongle", dongle_board, "kb_dongle",
                    mode("esb", "esb_dongle") + dongle, [f"{d}/dongle.overlay"] + esb)
+        elif m == "esb2":
+            esb = [f"{d}/esb.overlay"]
+            yield m, "left", board, f"{shield}_left", mode("half", "esb2", "esb2_left", "peripheral") + half, esb
+            yield m, "right", board, f"{shield}_right", mode("half", "esb2", "esb2_right") + half, esb
+            yield (m, "dongle", dongle_board, "kb_dongle",
+                   mode("esb2", "esb2_dongle") + dongle, [f"{d}/dongle.overlay"] + esb)
         elif m == "usb":
             yield m, None, board, shield, optional(f"{d}/usb.conf"), []
         else:
@@ -57,9 +70,12 @@ def targets(dev_id, dev, dongle_board):
 
 def main():
     cfg = json.load(sys.stdin)
+    nightly = "--nightly" in sys.argv
     include, missing = [], []
     for dev_id, dev in cfg["keyboards"].items():
         keymap = f"config/devices/{dev_id}/{dev_id}.keymap"
+        if nightly:
+            dev = {**dev, "modes": [n for n, base in NIGHTLY.items() if base in dev["modes"]]}
         for m, part, board, shield, confs, overlays in targets(dev_id, dev, cfg["dongle_board"]):
             missing += [p for p in [keymap, *confs, *overlays] if not (ROOT / p).exists()]
             include.append({
@@ -73,12 +89,13 @@ def main():
                 "confs": ";".join(confs),
                 "overlays": ";".join(overlays),
                 "cppflags": "-DKB_NO_BLE" if m in NO_BLE else "",
+                "modules": ";".join(f"extra-modules/{x}" for x in MODULES.get(m, [])),
             })
-    for board in cfg.get("settings_reset", []):
+    for board in [] if nightly else cfg.get("settings_reset", []):
         include.append({
             "name": f"reset-{board.split('/')[0]}", "device": "reset",
             "mode": "reset", "board": board, "shield": "settings_reset", "manifest": "config",
-            "keymap": "", "confs": "", "overlays": "", "cppflags": "",
+            "keymap": "", "confs": "", "overlays": "", "cppflags": "", "modules": "",
         })
     names = [t["name"] for t in include]
     dupes = {n for n in names if names.count(n) > 1}

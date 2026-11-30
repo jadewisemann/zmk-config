@@ -27,7 +27,13 @@ release, and flash the keyboard's settings reset on every part first when switch
 Positions 0-33 are the same on every keyboard; TOTEM's and TC36K's extra keys come after them and are unbound for now.
 
 Every push to `main` builds all firmware in parallel and replaces the single `latest`
-pre-release, so the newest build is always on the Releases page. Pushing a tag such as
+pre-release, so the newest build is always on the Releases page.
+
+A separate nightly (`.github/workflows/nightly.yml`) builds `esb2`, a from-scratch
+replacement for the ESB link that needs neither the ESB module nor the nRF Connect SDK
+fork (`extra-modules/kb-esb`, see its README). It runs the link's simulation testbed,
+builds the halves and dongle of every keyboard with `esb`, and replaces the `nightly`
+pre-release. `esb2` does not talk to `esb`; flash all three parts from the nightly. Pushing a tag such as
 `v1.2.0` (`git tag v1.2.0 && git push origin v1.2.0`) publishes a permanent release under
 that name. Other branches build without releasing (the files are on the Actions run).
 

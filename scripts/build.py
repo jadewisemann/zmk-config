@@ -15,8 +15,9 @@ failed = []
 for t in json.loads(os.environ["TARGETS"]):
     absl = lambda paths: ";".join(str(root / p) for p in paths.split(";"))
     args = [f"-DZMK_CONFIG={root / 'config'}", f"-DSHIELD={t['shield']}"]
-    # Local Zephyr modules (Kconfig options stay off unless a .conf enables them).
-    args.append(f"-DZMK_EXTRA_MODULES={root / 'extra-modules' / 'hfxo-always-on'}")
+    # Local Zephyr modules for this mode (extra-modules/, see scripts/matrix.py).
+    if t.get("modules"):
+        args.append(f"-DZMK_EXTRA_MODULES={absl(t['modules'])}")
     if t["keymap"]:
         args.append(f"-DKEYMAP_FILE={root / t['keymap']}")
     if t["confs"]:

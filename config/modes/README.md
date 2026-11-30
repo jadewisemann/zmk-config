@@ -16,3 +16,16 @@ order listed in `scripts/matrix.py`) + the device's own files in
 | `esb_half.conf` | both ESB halves: no idle before deep sleep, and the 32 MHz crystal kept running (`extra-modules/hfxo-always-on`) |
 | `esb_left.conf` / `esb_right.conf` | ESB peripheral IDs |
 | `esb_dongle.conf` | ESB dongle |
+
+## esb2 (nightly)
+
+`esb2` is the redesigned ESB link in `extra-modules/kb-esb`. It is built only by
+`.github/workflows/nightly.yml`, for every keyboard that has `esb`, and released
+as the rolling `nightly` pre-release. It is not compatible with `esb`: flash the
+halves and the dongle from the same nightly.
+
+| file | used by |
+|---|---|
+| `esb2.conf` | every esb2 build (halves and dongle) |
+| `esb2_left.conf` / `esb2_right.conf` | esb2 peripheral IDs |
+| `esb2_dongle.conf` | esb2 dongle |
