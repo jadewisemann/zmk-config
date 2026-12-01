@@ -7,7 +7,8 @@ registers itself, so it builds on the plain ZMK manifest (`config/west.yml`)
 with nothing from the nRF Connect SDK.
 
 Status: **builds and passes the host testbed; not yet tried on hardware.**
-It is built only by the nightly workflow and is not compatible with `esb`.
+It is built with the other modes (`esb2` in `devices.yaml`), and every push
+runs the testbed below. It is not compatible with `esb`.
 
 ## Design
 

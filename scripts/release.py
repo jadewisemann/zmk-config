@@ -2,7 +2,6 @@
 """Prepare a release: versioned file names in dist/ and notes.md with download links.
 
     yq -o=json devices.yaml | python3 scripts/release.py firmware/ <tag> <suffix> "<message>"
-    yq -o=json devices.yaml | python3 scripts/release.py --nightly firmware/ nightly <suffix> "<message>"
 
 firmware/klotz-esb-left.uf2 -> dist/klotz-esb-left-<suffix>.uf2
 The suffix keeps downloads from different releases apart.
@@ -13,24 +12,13 @@ import shutil
 import sys
 from pathlib import Path
 
-nightly = "--nightly" in sys.argv
-args = [a for a in sys.argv[1:] if a != "--nightly"]
-fw_dir, tag, suffix, message = Path(args[0]), args[1], args[2], args[3].strip()
+fw_dir, tag, suffix, message = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4].strip()
 cfg = json.load(sys.stdin)
-if nightly:
-    # Only the nightly modes, for the keyboards that have the mode they replace
-    # (see NIGHTLY in scripts/matrix.py).
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(Path(__file__).parent))
-    from matrix import NIGHTLY
-    for kb in cfg["keyboards"].values():
-        kb["modes"] = [n for n, base in NIGHTLY.items() if base in kb["modes"]]
-    cfg["keyboards"] = {k: kb for k, kb in cfg["keyboards"].items() if kb["modes"]}
 repo = os.environ.get("GITHUB_REPOSITORY", "jadewisemann/zmk-config")
 base = f"https://github.com/{repo}/releases/download/{tag}"
 
 MODES = {"ble": "BLE", "bleright": "BLE (right central)", "bledongle": "BLE dongle", "esb": "ESB dongle",
-         "esb2": "ESB2 dongle (redesigned, nightly)", "usb": "Wired"}
+         "esb2": "ESB2 dongle (redesigned)", "usb": "Wired"}
 PARTS = ["left", "right", "dongle"]
 
 dist = Path("dist")
@@ -69,7 +57,7 @@ for kb_id, kb in cfg["keyboards"].items():
 
 out += ["Flash every part of a mode from the same release. Flash the reset on every part "
         "before switching a keyboard between modes."]
-if nightly:
-    out += ["", "ESB2 is not compatible with ESB: flash the halves and the dongle together. "
-            "Settings resets are on the `latest` release."]
+if any("esb2" in kb["modes"] for kb in cfg["keyboards"].values()):
+    out += ["", "ESB2 is not compatible with ESB: flash the halves and the dongle of the same "
+            "mode. It has not been tried on hardware yet."]
 Path("notes.md").write_text("\n".join(out) + "\n")

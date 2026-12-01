@@ -3,7 +3,6 @@
 
     yq -o=json devices.yaml | python3 scripts/matrix.py          # matrix JSON
     yq -o=json devices.yaml | python3 scripts/matrix.py --check  # validate only
-    yq -o=json devices.yaml | python3 scripts/matrix.py --nightly  # nightly esb2 matrix
 
 Every firmware = shield/board defaults + mode files (config/modes) + the
 device's own files (config/devices/<id>). Paths in the output are relative to
@@ -20,8 +19,6 @@ NO_BLE = {"esb", "esb2", "usb"}  # builds without the &bt behavior
 # Local Zephyr modules (extra-modules/<name>) each mode builds with. Their
 # Kconfig options stay off unless a .conf enables them.
 MODULES = {"esb": ["hfxo-always-on"], "esb2": ["kb-esb"]}
-# Nightly-only modes, built for every keyboard that has the mode they replace.
-NIGHTLY = {"esb2": "esb"}
 
 
 def mode(*names):
@@ -70,12 +67,9 @@ def targets(dev_id, dev, dongle_board):
 
 def main():
     cfg = json.load(sys.stdin)
-    nightly = "--nightly" in sys.argv
     include, missing = [], []
     for dev_id, dev in cfg["keyboards"].items():
         keymap = f"config/devices/{dev_id}/{dev_id}.keymap"
-        if nightly:
-            dev = {**dev, "modes": [n for n, base in NIGHTLY.items() if base in dev["modes"]]}
         for m, part, board, shield, confs, overlays in targets(dev_id, dev, cfg["dongle_board"]):
             missing += [p for p in [keymap, *confs, *overlays] if not (ROOT / p).exists()]
             include.append({
@@ -91,7 +85,7 @@ def main():
                 "cppflags": "-DKB_NO_BLE" if m in NO_BLE else "",
                 "modules": ";".join(f"extra-modules/{x}" for x in MODULES.get(m, [])),
             })
-    for board in [] if nightly else cfg.get("settings_reset", []):
+    for board in cfg.get("settings_reset", []):
         include.append({
             "name": f"reset-{board.split('/')[0]}", "device": "reset",
             "mode": "reset", "board": board, "shield": "settings_reset", "manifest": "config",
@@ -115,9 +109,9 @@ def main():
 
 
 # GitHub runs at most 20 jobs at once on a personal account; the cache job
-# takes 2. Each job also pays ~45s of container start + cache restore, so pack
+# takes 2 and the testbed 1. Each job also pays ~45s of container start + cache restore, so pack
 # targets of the same manifest together until everything fits in one wave.
-MAX_JOBS = 18
+MAX_JOBS = 17
 
 
 def group(targets):

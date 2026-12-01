@@ -17,12 +17,11 @@ order listed in `scripts/matrix.py`) + the device's own files in
 | `esb_left.conf` / `esb_right.conf` | ESB peripheral IDs |
 | `esb_dongle.conf` | ESB dongle |
 
-## esb2 (nightly)
+## esb2
 
-`esb2` is the redesigned ESB link in `extra-modules/kb-esb`. It is built only by
-`.github/workflows/nightly.yml`, for every keyboard that has `esb`, and released
-as the rolling `nightly` pre-release. It is not compatible with `esb`: flash the
-halves and the dongle from the same nightly.
+`esb2` is the redesigned ESB link in `extra-modules/kb-esb`, built like every
+other mode for the keyboards that list it in `devices.yaml`. It is not
+compatible with `esb`: flash the halves and the dongle of the same mode.
 
 | file | used by |
 |---|---|

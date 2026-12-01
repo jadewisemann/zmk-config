@@ -15,6 +15,7 @@
 #   bleright   same as ble with the roles swapped: right half is the central
 #   bledongle  both halves are peripherals of a BLE dongle (USB to the host)
 #   esb        both halves talk ESB to a dongle (USB to the host)
+#   esb2       same topology, redesigned link (extra-modules/kb-esb); not compatible with esb
 #   usb        one-piece wired keyboard
 
 dongle_board: nice_nano//zmk
@@ -23,17 +24,17 @@ keyboards:
   klotz:
     board: nice_nano//zmk
     shield: klotz
-    modes: [ble, bleright, bledongle, esb]
+    modes: [ble, bleright, bledongle, esb, esb2]
 
   urchin:
     board: nice_nano//zmk
     shield: urchin           # from duckyb/urchin-zmk-module (west module)
-    modes: [ble, bledongle, esb]
+    modes: [ble, bledongle, esb, esb2]
 
   totem:
     board: xiao_ble//zmk
     shield: totem
-    modes: [ble, bledongle, esb]
+    modes: [ble, bledongle, esb, esb2]
 
   tc36k:
     board: rpi_pico//zmk
