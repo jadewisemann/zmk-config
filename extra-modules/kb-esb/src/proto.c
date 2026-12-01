@@ -23,6 +23,8 @@ int kb_esb_uplink_encode(const struct kb_esb_uplink *ul, uint8_t *buf, size_t ca
     buf[2] = ul->cs_echo;
     buf[3] = ul->cmd_ack;
     buf[4] = ul->evt_seq;
+    buf[5] = (uint8_t)(ul->age & 0xFF);
+    buf[6] = (uint8_t)(ul->age >> 8);
     memcpy(&buf[KB_ESB_UL_HDR], ul->keys, KB_ESB_KEY_BYTES);
     if (evt) {
         buf[KB_ESB_UL_HDR + KB_ESB_KEY_BYTES] = ul->evt_type;
@@ -42,6 +44,7 @@ int kb_esb_uplink_decode(const uint8_t *buf, size_t len, struct kb_esb_uplink *u
     ul->cs_echo = buf[2];
     ul->cmd_ack = buf[3];
     ul->evt_seq = buf[4];
+    ul->age = (uint16_t)(buf[5] | (buf[6] << 8));
     memcpy(ul->keys, &buf[KB_ESB_UL_HDR], KB_ESB_KEY_BYTES);
 
     size_t rest = len - KB_ESB_UL_HDR - KB_ESB_KEY_BYTES;

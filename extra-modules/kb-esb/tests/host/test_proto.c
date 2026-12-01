@@ -13,8 +13,9 @@
 
 static void test_uplink_roundtrip(void) {
     struct kb_esb_uplink in = {
-        .flags = KB_ESB_UL_EVT | KB_ESB_UL_IDLE,
+        .flags = KB_ESB_UL_EVT | KB_ESB_UL_IDLE | KB_ESB_UL_MORE,
         .session = 0x5A,
+        .age = 0xBEEF,
         .cs_echo = 0xC3,
         .cmd_ack = 7,
         .evt_seq = 200,
@@ -35,7 +36,7 @@ static void test_uplink_roundtrip(void) {
     struct kb_esb_uplink out;
     CHECK(kb_esb_uplink_decode(buf, (size_t)len, &out) == 0, "decode");
     CHECK(out.flags == in.flags && out.session == in.session && out.cs_echo == in.cs_echo &&
-              out.cmd_ack == in.cmd_ack && out.evt_seq == in.evt_seq &&
+              out.cmd_ack == in.cmd_ack && out.evt_seq == in.evt_seq && out.age == 0xBEEF &&
               out.evt_type == in.evt_type && out.evt_len == in.evt_len,
           "header fields survive");
     CHECK(memcmp(out.keys, in.keys, KB_ESB_KEY_BYTES) == 0, "keys survive");

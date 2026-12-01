@@ -48,16 +48,19 @@ void kb_esb_periph_init(struct kb_esb_periph *p, const struct kb_esb_periph_cfg 
     p->backoff_ms = p->cfg.backoff_min_ms;
 }
 
-bool kb_esb_periph_set_key(struct kb_esb_periph *p, unsigned pos, bool pressed) {
+bool kb_esb_periph_set_key(struct kb_esb_periph *p, unsigned pos, bool pressed,
+                           uint32_t now_us) {
     if (pos >= KB_ESB_MAX_POSITIONS || kb_esb_key_get(p->keys, pos) == pressed) {
         return false;
     }
 
     kb_esb_key_set(p->keys, pos, pressed);
+    p->keys_t = now_us;
 
     if (p->snap_count < KB_ESB_SNAPSHOT_QUEUE) {
         uint8_t tail = (uint8_t)((p->snap_head + p->snap_count) % KB_ESB_SNAPSHOT_QUEUE);
         memcpy(p->snaps[tail], p->keys, KB_ESB_KEY_BYTES);
+        p->snap_t[tail] = now_us;
         p->snap_count++;
     } else {
         /* Full: fold this change into the newest queued snapshot. If that one
@@ -65,6 +68,7 @@ bool kb_esb_periph_set_key(struct kb_esb_periph *p, unsigned pos, bool pressed) 
          * the packet after it. */
         uint8_t tail = (uint8_t)((p->snap_head + p->snap_count - 1) % KB_ESB_SNAPSHOT_QUEUE);
         memcpy(p->snaps[tail], p->keys, KB_ESB_KEY_BYTES);
+        p->snap_t[tail] = now_us;
         p->stats.snapshot_overflows++;
     }
     return true;
@@ -96,7 +100,7 @@ bool kb_esb_periph_has_pending(const struct kb_esb_periph *p) {
     return p->snap_count > 0 || p->evt_count > 0 || p->more;
 }
 
-int kb_esb_periph_build(struct kb_esb_periph *p, uint8_t *buf, size_t cap) {
+int kb_esb_periph_build(struct kb_esb_periph *p, uint8_t *buf, size_t cap, uint32_t now_us) {
     struct kb_esb_uplink ul = {
         .flags = p->idle ? KB_ESB_UL_IDLE : 0,
         .session = p->session,
@@ -106,6 +110,17 @@ int kb_esb_periph_build(struct kb_esb_periph *p, uint8_t *buf, size_t cap) {
 
     p->inflight_snap = p->snap_count > 0;
     memcpy(ul.keys, p->inflight_snap ? p->snaps[p->snap_head] : p->keys, KB_ESB_KEY_BYTES);
+    if (p->snap_count > 1) {
+        ul.flags |= KB_ESB_UL_MORE;
+    }
+    /* Measured at every attempt, so a retransmission still says how old
+     * the state is now. */
+    uint32_t age = (now_us - (p->inflight_snap ? p->snap_t[p->snap_head] : p->keys_t)) /
+                   KB_ESB_AGE_UNIT_US;
+    if ((int32_t)(now_us - (p->inflight_snap ? p->snap_t[p->snap_head] : p->keys_t)) < 0) {
+        age = 0;
+    }
+    ul.age = (uint16_t)(age > KB_ESB_AGE_MAX ? KB_ESB_AGE_MAX : age);
 
     p->inflight_evt = p->evt_count > 0;
     if (p->inflight_evt) {

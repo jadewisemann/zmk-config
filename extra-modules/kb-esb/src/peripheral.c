@@ -114,7 +114,8 @@ static int report_event(const zmk_evt *event) {
             ret = -EINVAL;
         } else {
             wake = kb_esb_periph_set_key(&core, event->data.key_position_event.position,
-                                         event->data.key_position_event.pressed);
+                                         event->data.key_position_event.pressed,
+                                         kb_esb_now_us());
         }
     } else {
         ssize_t size = evt_size(event->type);
@@ -212,7 +213,7 @@ static void radio_thread(void *a, void *b, void *c) {
         hfxo_set(true);
 
         k_mutex_lock(&core_lock, K_FOREVER);
-        int len = kb_esb_periph_build(&core, pkt, sizeof(pkt));
+        int len = kb_esb_periph_build(&core, pkt, sizeof(pkt), kb_esb_now_us());
         uint8_t ch = kb_esb_channels[kb_esb_periph_channel_index(&core)];
         k_mutex_unlock(&core_lock);
 

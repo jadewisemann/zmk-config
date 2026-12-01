@@ -31,6 +31,12 @@ static const struct kb_esb_radio_addr kb_esb_addr = {
 
 static const uint8_t kb_esb_channels[] = DT_INST_PROP(0, channels);
 
+/* The microsecond clock the protocol core measures ages and orders keys
+ * with (wraps every ~71 minutes; only differences are used). ISR safe. */
+static inline uint32_t kb_esb_now_us(void) {
+    return (uint32_t)k_ticks_to_us_floor64((uint64_t)k_uptime_ticks());
+}
+
 /* Seed from the hardware RNG, so sessions differ across boots. Bounded
  * waits: if an entropy driver owns the RNG and its interrupt eats the
  * events, fall back to the device id and the clock. */

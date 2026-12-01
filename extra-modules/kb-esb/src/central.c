@@ -2,10 +2,12 @@
  * kb-esb, dongle side: ZMK split central transport.
  *
  * The radio listens all the time and acknowledges every good packet from the
- * RADIO interrupt. Packets are processed on the system workqueue (where ZMK
- * expects its events to be raised): the core turns each half's key bitmap
- * into press/release events and prepares that half's next acknowledgement,
- * which carries the head of its command queue.
+ * RADIO interrupt, noting when it arrived. Packets are processed on the
+ * system workqueue (where ZMK expects its events to be raised): the core
+ * turns each half's key bitmap into press/release transitions, puts the two
+ * halves' transitions back in the order they happened (holding one back for
+ * at most CONFIG_KB_ESB_REORDER_WINDOW_US), and prepares that half's next
+ * acknowledgement, which carries the head of its command queue.
  */
 #include <errno.h>
 #include <string.h>
@@ -17,6 +19,7 @@
 #include <zephyr/sys/onoff.h>
 
 #include <zmk/event_manager.h>
+#include <zmk/events/position_state_changed.h>
 #include <zmk/split/central.h>
 #include <zmk/split/transport/central.h>
 #include <zmk/split/transport/types.h>
@@ -30,6 +33,10 @@ LOG_MODULE_REGISTER(kb_esb, CONFIG_KB_ESB_LOG_LEVEL);
 
 #define N_SOURCES CONFIG_KB_ESB_PERIPHERALS
 #define TICK_MS 20
+
+/* From a half building a packet to our RADIO interrupt after it arrived:
+ * 40 us ramp-up, up to ~200 us on air at 2 Mbit, scheduling slack. */
+#define TX_LATENCY_US 300
 
 typedef struct zmk_split_transport_peripheral_event zmk_evt;
 typedef struct zmk_split_transport_central_command zmk_cmd;
@@ -53,6 +60,7 @@ extern struct zmk_split_transport_central kb_esb_central;
 /* ── received packets ─────────────────────────────────────────────────── */
 
 struct rx_msg {
+    uint32_t rx_us;
     uint8_t pipe;
     uint8_t len;
     uint8_t data[KB_ESB_PDU_MAX];
@@ -67,7 +75,7 @@ static atomic_t rx_dropped;
 
 /* RADIO ISR context. */
 static void on_rx(uint8_t pipe, const uint8_t *data, uint8_t len) {
-    struct rx_msg msg = {.pipe = pipe, .len = len};
+    struct rx_msg msg = {.rx_us = kb_esb_now_us(), .pipe = pipe, .len = len};
     memcpy(msg.data, data, len);
     if (k_msgq_put(&rx_q, &msg, K_NO_WAIT) < 0) {
         /* The half was acknowledged, so it will not resend this one; its
@@ -85,13 +93,33 @@ static void refresh_ack(uint8_t src) {
     }
 }
 
+/* ── key order: raise what is due, wake up when the next one is ────────── */
+
+static void flush_work_cb(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(flush_work, flush_work_cb);
+
+/* core_lock held, system workqueue. */
+static void flush_keys(void) {
+    uint32_t wait = kb_esb_central_flush(&core, kb_esb_now_us());
+    if (wait != KB_ESB_NO_DEADLINE) {
+        k_work_reschedule(&flush_work, K_USEC(wait + 1));
+    }
+}
+
+static void flush_work_cb(struct k_work *work) {
+    k_mutex_lock(&core_lock, K_FOREVER);
+    flush_keys();
+    k_mutex_unlock(&core_lock);
+}
+
 static void rx_work_cb(struct k_work *work) {
     struct rx_msg msg;
 
     while (k_msgq_get(&rx_q, &msg, K_NO_WAIT) == 0) {
         k_mutex_lock(&core_lock, K_FOREVER);
         uint32_t now = k_uptime_get_32();
-        if (kb_esb_central_on_uplink(&core, msg.pipe, msg.data, msg.len, now) == 0) {
+        if (kb_esb_central_on_uplink(&core, msg.pipe, msg.data, msg.len, now, msg.rx_us) ==
+            0) {
             if (kb_esb_central_tick(&core, now)) {
                 /* An announced move, now that every half has been told. */
                 kb_esb_radio_prx_set_channel(
@@ -103,6 +131,7 @@ static void rx_work_cb(struct k_work *work) {
                 refresh_ack(msg.pipe);
             }
         }
+        flush_keys();
         k_mutex_unlock(&core_lock);
     }
 }
@@ -116,11 +145,35 @@ static void raise(uint8_t src, zmk_evt evt) {
     }
 }
 
-static void on_key(void *ctx, uint8_t src, uint8_t pos, bool pressed) {
+static void on_key(void *ctx, uint8_t src, uint8_t pos, bool pressed, uint32_t t_us) {
+#if IS_ENABLED(CONFIG_KB_ESB_PRESS_TIMESTAMPS)
+    /* What ZMK's split central would do, but stamped with when the key
+     * changed on the half instead of now. The core hands transitions over
+     * in time order; keep the millisecond stamps from going backwards too. */
+    static int64_t last_ts;
+    int64_t now_ms = k_uptime_get();
+    int32_t behind_us = (int32_t)(kb_esb_now_us() - t_us);
+    int64_t ts = now_ms - (behind_us > 0 ? behind_us / 1000 : 0);
+    if (ts < last_ts) {
+        ts = last_ts;
+    }
+    last_ts = ts;
+
+    int err = raise_zmk_position_state_changed((struct zmk_position_state_changed){
+        .source = src,
+        .position = pos,
+        .state = pressed,
+        .timestamp = ts,
+    });
+    if (err < 0) {
+        LOG_WRN("key %u from half %u not handled (%d)", pos, src, err);
+    }
+#else
     raise(src, (zmk_evt){
                    .type = ZMK_SPLIT_TRANSPORT_PERIPHERAL_EVENT_TYPE_KEY_POSITION_EVENT,
                    .data.key_position_event = {.position = pos, .pressed = pressed},
                });
+#endif
 }
 
 static void on_event(void *ctx, uint8_t src, uint8_t type, const uint8_t *body, uint8_t len) {
@@ -191,6 +244,7 @@ static void tick_work_cb(struct k_work *work) {
     for (uint8_t i = 0; i < N_SOURCES; i++) {
         refresh_ack(i);
     }
+    flush_keys();
     k_mutex_unlock(&core_lock);
 
     atomic_val_t dropped = atomic_set(&rx_dropped, 0);
@@ -276,6 +330,10 @@ static int kb_esb_central_init_sys(void) {
         .idle_timeout_ms = 3 * CONFIG_KB_ESB_IDLE_KEEPALIVE_MS + 500,
         .dwell_some_ms = 1000,
         .dwell_none_ms = 200,
+        .reorder_window_us = CONFIG_KB_ESB_REORDER_WINDOW_US,
+        .tx_latency_us = TX_LATENCY_US,
+        /* A keep-alive (with its +12.5% jitter) missed. */
+        .lag_us = (CONFIG_KB_ESB_KEEPALIVE_MS * 5 / 4) * 1000,
     };
     static const struct kb_esb_central_ops ops = {
         .key = on_key,

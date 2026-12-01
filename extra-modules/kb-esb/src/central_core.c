@@ -34,9 +34,101 @@ uint8_t kb_esb_central_connected_mask(const struct kb_esb_central *c) {
     return mask;
 }
 
-/* Raise the difference between what the dongle believes and `keys`:
+/* ── ordering across the halves ───────────────────────────────────────────
+ *
+ * Each half's transitions arrive in order, but the two halves are
+ * independent transmitters: a press on the left that needed a retry can
+ * arrive after a later press on the right, and the keymap (layer keys,
+ * hold-taps, sticky keys) depends on that order. So transitions wait here,
+ * sorted by when they happened, until no other half can still deliver an
+ * older one, which is known from each half's coverage: a packet with
+ * nothing queued behind it means the half has told us everything up to
+ * when it was built. A half that is not typing gives no fresh coverage, so
+ * waiting is capped at reorder_window_us. */
+
+static void raise_pending(struct kb_esb_central *c, const struct kb_esb_pending_key *k) {
+    uint32_t t = k->t_us;
+    if (c->raised_valid && kb_esb_time_before(t, c->raised_t_us)) {
+        c->stats.late++;
+        t = c->raised_t_us;
+    }
+    c->raised_valid = true;
+    c->raised_t_us = t;
+    if (c->ops.key) {
+        c->ops.key(c->ops.ctx, k->src, k->pos, k->pressed, t);
+    }
+}
+
+static void pop_raise(struct kb_esb_central *c) {
+    struct kb_esb_pending_key k = c->pend[0];
+    c->n_pend--;
+    memmove(&c->pend[0], &c->pend[1], c->n_pend * sizeof(c->pend[0]));
+    raise_pending(c, &k);
+}
+
+static void push_pending(struct kb_esb_central *c, uint8_t src, uint8_t pos, bool pressed,
+                         uint32_t t_us) {
+    if (c->n_pend >= KB_ESB_REORDER_SLOTS) {
+        c->stats.forced++;
+        pop_raise(c);
+    }
+    /* After everything not later than it: equal times keep arrival order. */
+    int i = c->n_pend;
+    while (i > 0 && kb_esb_time_before(t_us, c->pend[i - 1].t_us)) {
+        i--;
+    }
+    memmove(&c->pend[i + 1], &c->pend[i], (size_t)(c->n_pend - i) * sizeof(c->pend[0]));
+    c->pend[i] = (struct kb_esb_pending_key){t_us, src, pos, pressed};
+    c->n_pend++;
+}
+
+static void drain_all(struct kb_esb_central *c) {
+    while (c->n_pend > 0) {
+        pop_raise(c);
+    }
+}
+
+/* While a half lags, look again this often (it is also re-checked on every
+ * packet, and a half that times out stops being waited for). */
+#define LAG_RECHECK_US 10000
+
+uint32_t kb_esb_central_flush(struct kb_esb_central *c, uint32_t now_us) {
+    while (c->n_pend > 0) {
+        const struct kb_esb_pending_key *k = &c->pend[0];
+        bool due = true, lagging = false;
+
+        for (uint8_t i = 0; i < c->cfg.n_sources; i++) {
+            const struct kb_esb_central_src *s = &c->src[i];
+            if (i == k->src || !s->connected ||
+                (s->cover_valid && !kb_esb_time_before(s->cover_us, k->t_us))) {
+                continue;
+            }
+            due = false;
+            if (c->cfg.lag_us && !s->idle &&
+                kb_esb_time_reached(now_us, s->last_rx_us + c->cfg.lag_us)) {
+                lagging = true;
+            }
+        }
+        if (!due) {
+            if (lagging) {
+                c->stats.lag_waits++;
+                return LAG_RECHECK_US;
+            }
+            uint32_t deadline = k->t_us + c->cfg.reorder_window_us;
+            if (!kb_esb_time_reached(now_us, deadline)) {
+                return deadline - now_us;
+            }
+            c->stats.forced++;
+        }
+        pop_raise(c);
+    }
+    return KB_ESB_NO_DEADLINE;
+}
+
+/* Queue the difference between what the dongle believes and `keys`:
  * releases first, then presses, each in position order. */
-static void apply_keys(struct kb_esb_central *c, uint8_t src, const uint8_t *keys) {
+static void apply_keys(struct kb_esb_central *c, uint8_t src, const uint8_t *keys,
+                       uint32_t t_us) {
     struct kb_esb_central_src *s = &c->src[src];
 
     for (int pass = 0; pass < 2; pass++) {
@@ -51,9 +143,7 @@ static void apply_keys(struct kb_esb_central *c, uint8_t src, const uint8_t *key
                     continue;
                 }
                 kb_esb_key_set(s->keys, i * 8 + bit, pressed);
-                if (c->ops.key) {
-                    c->ops.key(c->ops.ctx, src, (uint8_t)(i * 8 + bit), pressed);
-                }
+                push_pending(c, src, (uint8_t)(i * 8 + bit), pressed, t_us);
             }
         }
     }
@@ -94,9 +184,13 @@ static void disconnect_src(struct kb_esb_central *c, uint8_t src) {
 
     /* Release everything the half was holding: a key that was down when the
      * link dropped must not stay down. The half's next packet presses again
-     * whatever is still held. */
-    apply_keys(c, src, none);
+     * whatever is still held. Whatever was waiting goes out first, and
+     * nothing waits for this half any more. */
+    drain_all(c);
+    apply_keys(c, src, none, c->raised_t_us);
+    drain_all(c);
     s->connected = false;
+    s->cover_valid = false;
     s->cmd_head = s->cmd_count = 0;
     if (c->ops.status) {
         c->ops.status(c->ops.ctx, src, false);
@@ -104,7 +198,7 @@ static void disconnect_src(struct kb_esb_central *c, uint8_t src) {
 }
 
 int kb_esb_central_on_uplink(struct kb_esb_central *c, uint8_t src, const uint8_t *buf,
-                             size_t len, uint32_t now) {
+                             size_t len, uint32_t now, uint32_t rx_us) {
     struct kb_esb_uplink ul;
 
     if (src >= c->cfg.n_sources || kb_esb_uplink_decode(buf, len, &ul) < 0) {
@@ -120,9 +214,11 @@ int kb_esb_central_on_uplink(struct kb_esb_central *c, uint8_t src, const uint8_
          * The key state needs no reset, the bitmap below is authoritative. */
         s->session = ul.session;
         s->evt_seen = false;
+        s->cover_valid = false;
     }
 
     s->last_rx = now;
+    s->last_rx_us = rx_us;
     s->idle = ul.flags & KB_ESB_UL_IDLE;
 
     if (!s->connected) {
@@ -137,7 +233,23 @@ int kb_esb_central_on_uplink(struct kb_esb_central *c, uint8_t src, const uint8_
         s->cmd_count--;
     }
 
-    apply_keys(c, src, ul.keys);
+    /* When this key state came about, on our clock. Never before the
+     * half's previous one: its own order is already right. */
+    uint32_t built = rx_us - c->cfg.tx_latency_us;
+    uint32_t t = built - (uint32_t)ul.age * KB_ESB_AGE_UNIT_US;
+    if (s->cover_valid && kb_esb_time_before(t, s->last_t_us)) {
+        t = s->last_t_us;
+    }
+    apply_keys(c, src, ul.keys, t);
+    s->last_t_us = t;
+
+    /* With nothing queued behind this state the half has told us all it
+     * had when it built the packet; otherwise all up to this state. */
+    uint32_t cover = (ul.flags & KB_ESB_UL_MORE) ? t : built;
+    if (!s->cover_valid || kb_esb_time_before(s->cover_us, cover)) {
+        s->cover_us = cover;
+    }
+    s->cover_valid = true;
 
     if (ul.flags & KB_ESB_UL_EVT) {
         if (s->evt_seen && ul.evt_seq == s->evt_last) {

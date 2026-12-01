@@ -72,6 +72,41 @@ config KB_ESB_SNAPSHOT_QUEUE
     range 2 64
     default 16
 
+config KB_ESB_REORDER_WINDOW_US
+    int "Dongle: how long a key may wait for an older one from the other half (us)"
+    range 0 20000
+    default 3000
+    depends on ZMK_SPLIT_ROLE_CENTRAL
+    help
+      The halves transmit independently, so a press that needed a retry
+      can arrive after a later press on the other half; the keymap (layer
+      keys, hold-taps, sticky keys, combos) depends on that order. The
+      dongle puts transitions back in the order they happened, using the
+      age each packet carries, and holds a transition until the other half
+      is known to have nothing older in flight, or at most this long after
+      it happened. Every key gets up to this much latency; a transition
+      delayed by more than this (plus the gap to the other half's key) can
+      still come out of order. 0 hands each over as soon as it arrives.
+      While a half that should be active misses its keep-alive, the other's
+      keys wait for it beyond this window, until it is heard or times out.
+
+config KB_ESB_REORDER_SLOTS
+    int "Dongle: key transitions that can wait to be put in order"
+    range 4 128
+    default 32
+    depends on ZMK_SPLIT_ROLE_CENTRAL
+
+config KB_ESB_PRESS_TIMESTAMPS
+    bool "Dongle: stamp key events with when the key changed on the half"
+    default y
+    depends on ZMK_SPLIT_ROLE_CENTRAL
+    help
+      ZMK times hold-taps, combos and require-prior-idle from the event
+      timestamp. ZMK's split central stamps an event when it is raised on
+      the dongle, which adds the radio latency and its jitter; with this
+      option the dongle raises the event itself, stamped with when the key
+      actually changed (as measured on the half).
+
 config KB_ESB_EVENT_QUEUE
     int "Half: non-key events (battery, sensor, input) buffered"
     default 8

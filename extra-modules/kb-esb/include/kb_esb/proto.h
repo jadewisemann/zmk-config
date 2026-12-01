@@ -11,9 +11,12 @@
  *   [2] cs_echo         the dongle session the half last heard (0 = none)
  *   [3] cmd_ack         sequence of the last command the half executed
  *   [4] evt_seq         sequence of the attached event (KB_ESB_UL_EVT)
- *   [5 .. 5+K)          whole key state, one bit per position
- *   [5+K]               event type          } only with KB_ESB_UL_EVT
- *   [6+K ..]            event body          }
+ *   [5..6] age          little endian, KB_ESB_AGE_UNIT_US units: how long
+ *                       before this packet was built the key state below
+ *                       came about (saturates at 0xFFFF)
+ *   [7 .. 7+K)          key state, one bit per position
+ *   [7+K]               event type          } only with KB_ESB_UL_EVT
+ *   [8+K ..]            event body          }
  *
  * Downlink, dongle -> half (the payload of the dongle's acknowledgement):
  *
@@ -25,7 +28,10 @@
  *
  * The key state is the whole bitmap, never an individual transition, so a
  * duplicate packet is harmless and any packet that gets through repairs the
- * dongle's view of that half. Events and commands carry sequence numbers
+ * dongle's view of that half. Its age lets the dongle put transitions from
+ * the two halves back in the order they happened (each half's own clock
+ * measures the age, so the halves need no common time); KB_ESB_UL_MORE says
+ * the half has newer states queued behind this one. Events and commands carry sequence numbers
  * scoped to the sender's session, so retransmissions are dropped and a
  * reboot on either side resets the bookkeeping instead of confusing it.
  */
@@ -42,12 +48,12 @@
 #define KB_ESB_KEY_BYTES 8
 #endif
 
-#define KB_ESB_PROTO_VERSION 1
+#define KB_ESB_PROTO_VERSION 2
 
 /* Largest radio payload (the LENGTH field of the on-air packet). */
 #define KB_ESB_PDU_MAX 64
 
-#define KB_ESB_UL_HDR 5
+#define KB_ESB_UL_HDR 7
 #define KB_ESB_DL_HDR 3
 
 /* Largest event / command body that fits in one packet. */
@@ -59,6 +65,11 @@
 /* Uplink flags */
 #define KB_ESB_UL_EVT KB_ESB_BIT(0)  /* an event follows the key state */
 #define KB_ESB_UL_IDLE KB_ESB_BIT(1) /* half is idle: slow keep-alive, longer timeout */
+#define KB_ESB_UL_MORE KB_ESB_BIT(2) /* newer key states are queued behind this one */
+
+/* Resolution of the uplink age: 32 us, so 16 bits reach about 2.1 s. */
+#define KB_ESB_AGE_UNIT_US 32
+#define KB_ESB_AGE_MAX 0xFFFF
 
 /* Downlink flags */
 #define KB_ESB_DL_CMD KB_ESB_BIT(0)  /* a command follows */
@@ -75,6 +86,7 @@ struct kb_esb_uplink {
     uint8_t cs_echo;
     uint8_t cmd_ack;
     uint8_t evt_seq;
+    uint16_t age;
     uint8_t keys[KB_ESB_KEY_BYTES];
     uint8_t evt_type;
     uint8_t evt_len;
@@ -110,10 +122,13 @@ static inline void kb_esb_key_set(uint8_t *keys, unsigned pos, bool pressed) {
     }
 }
 
-/* Wrap-safe "a is at or after b" for millisecond timestamps. */
+/* Wrap-safe "a is at or after b" for millisecond or microsecond timestamps. */
 static inline bool kb_esb_time_reached(uint32_t now, uint32_t deadline) {
     return (int32_t)(now - deadline) >= 0;
 }
+
+/* Wrap-safe "a is before b". */
+static inline bool kb_esb_time_before(uint32_t a, uint32_t b) { return (int32_t)(a - b) < 0; }
 
 /* Spread a seed over all 32 bits (murmur3 finalizer): xorshift's first
  * outputs from small or similar seeds are small and similar. */
