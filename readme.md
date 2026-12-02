@@ -26,8 +26,8 @@ release, and flash the keyboard's settings reset on every part first when switch
 
 Positions 0-33 are the same on every keyboard; TOTEM's and TC36K's extra keys come after them and are unbound for now.
 
-Every push to `main` builds all firmware in parallel and replaces the single `latest`
-pre-release, so the newest build is always on the Releases page.
+Every push to `main` builds all firmware in parallel and updates the single `latest`
+release, so the newest build is always on the Releases page.
 
 `esb2` is a from-scratch replacement for the ESB link that needs neither the ESB module
 nor the nRF Connect SDK fork (`extra-modules/kb-esb`, see its README). It is built with

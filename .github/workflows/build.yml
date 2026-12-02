@@ -194,8 +194,8 @@ jobs:
           path: out/*.uf2
           if-no-files-found: error
 
-  # main keeps one rolling `latest` pre-release that is replaced on every push,
-  # so the newest build is always downloadable without piling up releases.
+  # main keeps one rolling `latest` release that is updated in place on every
+  # push, so the newest build is always downloadable without piling up releases.
   # Pushing a tag like v1.2.0 publishes a permanent release under that name.
   # Other branches never release; their files are on the Actions run.
   release:
@@ -233,11 +233,23 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/*.uf2 --verify-tag \
             --title "$GITHUB_REF_NAME" --notes-file notes.md
 
-      - name: Replace latest
+      # A normal release, updated in place instead of deleted and recreated.
+      - name: Update latest
         if: github.ref_type == 'branch'
         run: |
           # The esb2 builds used to go to a separate `nightly` pre-release.
           gh release delete nightly --cleanup-tag --yes || true
-          gh release delete latest --cleanup-tag --yes || true
-          gh release create latest dist/*.uf2 --prerelease --latest=false \
-            --target "$GITHUB_SHA" --title "latest (${GITHUB_SHA::7})" --notes-file notes.md
+          title="latest (${GITHUB_SHA::7})"
+          git push -f origin "$GITHUB_SHA:refs/tags/latest"
+          if gh release view latest >/dev/null 2>&1; then
+            old=$(gh release view latest --json assets --jq '.assets[].name')
+            gh release edit latest --draft=false --prerelease=false --latest \
+              --title "$title" --notes-file notes.md
+            gh release upload latest dist/*.uf2 --clobber
+            for a in $old; do
+              [ -e "dist/$a" ] || gh release delete-asset latest "$a" --yes
+            done
+          else
+            gh release create latest dist/*.uf2 --latest \
+              --verify-tag --title "$title" --notes-file notes.md
+          fi
