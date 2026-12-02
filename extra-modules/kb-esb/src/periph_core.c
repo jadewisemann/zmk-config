@@ -24,6 +24,13 @@
 
 #define NEAR_ATTEMPTS 12
 
+/* After a key change, this many failed bursts are retried after only
+ * backoff_min_ms instead of the growing backoff (up to 1 s, 5 s while idle),
+ * so a key pressed while the link is flaky, or right after a long idle,
+ * is not held back for seconds. Bounded so a half whose dongle is really
+ * gone does not keep its radio busy. */
+#define QUICK_BURSTS 10
+
 void kb_esb_periph_init(struct kb_esb_periph *p, const struct kb_esb_periph_cfg *cfg,
                         uint32_t seed) {
     memset(p, 0, sizeof(*p));
@@ -56,6 +63,7 @@ bool kb_esb_periph_set_key(struct kb_esb_periph *p, unsigned pos, bool pressed,
 
     kb_esb_key_set(p->keys, pos, pressed);
     p->keys_t = now_us;
+    p->quick_bursts = 0;
 
     if (p->snap_count < KB_ESB_SNAPSHOT_QUEUE) {
         uint8_t tail = (uint8_t)((p->snap_head + p->snap_count) % KB_ESB_SNAPSHOT_QUEUE);
@@ -211,6 +219,7 @@ struct kb_esb_next kb_esb_periph_result(struct kb_esb_periph *p, bool acked, con
         p->home = p->ch_idx;
         p->burst_fails = 0;
         p->backoff_ms = p->cfg.backoff_min_ms;
+        p->quick_bursts = 0;
 
         handle_downlink(p, ack, ack_len, cmd_cb, ctx);
         return kb_esb_periph_idle_next(p);
@@ -256,6 +265,10 @@ struct kb_esb_next kb_esb_periph_result(struct kb_esb_periph *p, bool acked, con
     p->burst_fails = 0;
     p->connected = false;
     p->ch_idx = p->home;
+    if (p->snap_count > 0 && p->quick_bursts < QUICK_BURSTS) {
+        p->quick_bursts++;
+        return (struct kb_esb_next){KB_ESB_NEXT_SLEEP_MS, p->cfg.backoff_min_ms};
+    }
     uint32_t wait = p->backoff_ms;
     uint32_t max = p->idle ? 5u * p->cfg.backoff_max_ms : p->cfg.backoff_max_ms;
     p->backoff_ms = (uint16_t)(p->backoff_ms * 2u > max ? max : p->backoff_ms * 2u);

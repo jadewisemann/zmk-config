@@ -230,6 +230,40 @@ static void on_status(void *ctx, uint8_t src, bool up) {
     k_work_submit(&status_work);
 }
 
+/* ── diagnostics: link counters in the log every few seconds ──────────── */
+
+#define STATS_EVERY_TICKS (2000 / TICK_MS)
+
+/* core_lock held. Rates per second over the last STATS_EVERY_TICKS ticks.
+ * A healthy active half sends ~10 packets/s (keep-alives) plus one per key
+ * change; a half whose acknowledgements get lost retries, so its count goes
+ * up sharply while every packet still arrives here. */
+static void log_stats(void) {
+    if (!IS_ENABLED(CONFIG_LOG)) {
+        return;
+    }
+    static uint32_t last_ok[N_SOURCES], last_crc, last_timeouts, last_hops, last_lag, last_forced;
+    const uint32_t secs = STATS_EVERY_TICKS * TICK_MS / 1000;
+
+    for (uint8_t i = 0; i < N_SOURCES; i++) {
+        uint32_t ok = kb_esb_radio_stats.prx_ok[i];
+        LOG_INF("half %u: %s%s, %u pkt/s", i, core.src[i].connected ? "up" : "down",
+                core.src[i].idle ? " (idle)" : "", (ok - last_ok[i]) / secs);
+        last_ok[i] = ok;
+    }
+    LOG_INF("ch %u (%u MHz), crc errors %u, timeouts %u, hops %u, lag waits %u, forced %u",
+            kb_esb_central_channel_index(&core),
+            2400 + kb_esb_channels[kb_esb_central_channel_index(&core)],
+            kb_esb_radio_stats.prx_crc_err - last_crc, core.stats.timeouts - last_timeouts,
+            core.stats.hops - last_hops, core.stats.lag_waits - last_lag,
+            core.stats.forced - last_forced);
+    last_crc = kb_esb_radio_stats.prx_crc_err;
+    last_timeouts = core.stats.timeouts;
+    last_hops = core.stats.hops;
+    last_lag = core.stats.lag_waits;
+    last_forced = core.stats.forced;
+}
+
 /* ── housekeeping: timeouts and channel dwell ─────────────────────────── */
 
 static void tick_work_cb(struct k_work *work);
@@ -245,6 +279,10 @@ static void tick_work_cb(struct k_work *work) {
         refresh_ack(i);
     }
     flush_keys();
+    static uint32_t ticks;
+    if (++ticks % STATS_EVERY_TICKS == 0) {
+        log_stats();
+    }
     k_mutex_unlock(&core_lock);
 
     atomic_val_t dropped = atomic_set(&rx_dropped, 0);
@@ -334,6 +372,7 @@ static int kb_esb_central_init_sys(void) {
         .tx_latency_us = TX_LATENCY_US,
         /* A keep-alive (with its +12.5% jitter) missed. */
         .lag_us = (CONFIG_KB_ESB_KEEPALIVE_MS * 5 / 4) * 1000,
+        .lag_max_us = CONFIG_KB_ESB_LAG_WAIT_MAX_US,
     };
     static const struct kb_esb_central_ops ops = {
         .key = on_key,

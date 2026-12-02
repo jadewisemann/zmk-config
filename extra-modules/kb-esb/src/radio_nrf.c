@@ -29,6 +29,8 @@ LOG_MODULE_DECLARE(kb_esb, CONFIG_KB_ESB_LOG_LEVEL);
 #define PACKET_TIMEOUT_US 1000
 #define ACK_ADDRESS_TIMEOUT_US 300
 
+struct kb_esb_radio_stats kb_esb_radio_stats;
+
 static uint8_t tx_pdu[PDU_SIZE] __aligned(4);
 static uint8_t rx_pdu[PDU_SIZE] __aligned(4);
 
@@ -153,15 +155,18 @@ int kb_esb_radio_ptx_exchange(uint8_t pipe, uint8_t rf_channel, const uint8_t *t
 
     if (!wait_event(&NRF_RADIO->EVENTS_ADDRESS, ACK_ADDRESS_TIMEOUT_US)) {
         force_disable();
+        kb_esb_radio_stats.ptx_no_ack++;
         return -ETIMEDOUT;
     }
     if (!wait_event(&NRF_RADIO->EVENTS_DISABLED, PACKET_TIMEOUT_US)) {
         force_disable();
+        kb_esb_radio_stats.ptx_bad_ack++;
         return -EIO;
     }
     NRF_RADIO->SHORTS = 0;
 
     if (NRF_RADIO->CRCSTATUS != 1 || rx_pdu[0] > KB_ESB_PDU_MAX) {
+        kb_esb_radio_stats.ptx_bad_ack++;
         return -EIO;
     }
 
@@ -203,7 +208,11 @@ static void radio_isr(const void *arg) {
         uint8_t pipe = (uint8_t)NRF_RADIO->RXMATCH;
         NRF_RADIO->EVENTS_END = 0;
 
+        if (!ok && pipe < 8) {
+            kb_esb_radio_stats.prx_crc_err++;
+        }
         if (ok && ack_ready[pipe] != NULL) {
+            kb_esb_radio_stats.prx_ok[pipe]++;
             /* Acknowledge first: the half is listening for us right now. */
             ack_txing = ack_ready[pipe];
             NRF_RADIO->PACKETPTR = (uint32_t)ack_txing;

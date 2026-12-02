@@ -59,6 +59,10 @@ def targets(dev_id, dev, dongle_board):
             yield m, "right", board, f"{shield}_right", mode("half", "esb2", "esb2_right") + half, esb
             yield (m, "dongle", dongle_board, "kb_dongle",
                    mode("esb2", "esb2_dongle") + dongle, [f"{d}/dongle.overlay"] + esb)
+            # Same dongle, plus link counters on a USB serial port (diagnostics).
+            yield (m, "dongle-log", dongle_board, "kb_dongle",
+                   mode("esb2", "esb2_dongle") + dongle + mode("usb_logging"),
+                   [f"{d}/dongle.overlay"] + esb + ["config/modes/usb_logging.overlay"])
         elif m == "usb":
             yield m, None, board, shield, optional(f"{d}/usb.conf"), []
         else:

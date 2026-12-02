@@ -88,7 +88,18 @@ config KB_ESB_REORDER_WINDOW_US
       delayed by more than this (plus the gap to the other half's key) can
       still come out of order. 0 hands each over as soon as it arrives.
       While a half that should be active misses its keep-alive, the other's
-      keys wait for it beyond this window, until it is heard or times out.
+      keys wait for it beyond this window, up to KB_ESB_LAG_WAIT_MAX_US more.
+
+config KB_ESB_LAG_WAIT_MAX_US
+    int "Dongle: extra wait for a half that missed its keep-alive (us)"
+    range 0 500000
+    default 20000
+    depends on ZMK_SPLIT_ROLE_CENTRAL
+    help
+      While one half misses its keep-alive it may be retrying a key that
+      happened earlier, so the other half's keys wait for it, but at most
+      this long beyond the reorder window. A half with a bad link (out of
+      range, flat battery) must not delay every key of the other one.
 
 config KB_ESB_REORDER_SLOTS
     int "Dongle: key transitions that can wait to be put in order"

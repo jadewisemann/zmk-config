@@ -243,6 +243,33 @@ static void radio_thread(void *a, void *b, void *c) {
 K_THREAD_STACK_DEFINE(radio_stack, CONFIG_KB_ESB_THREAD_STACK_SIZE);
 static struct k_thread radio_thread_data;
 
+/* ── diagnostics: link counters in the log every few seconds ──────────── */
+
+#define STATS_EVERY_MS 2000
+
+static void stats_work_cb(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(stats_work, stats_work_cb);
+
+static void stats_work_cb(struct k_work *work) {
+    static uint32_t last_att, last_ack, last_noack, last_bad;
+
+    k_mutex_lock(&core_lock, K_FOREVER);
+    uint32_t att = core.stats.attempts, ack = core.stats.acked;
+    uint8_t ch = kb_esb_periph_channel_index(&core);
+    bool up = core.connected;
+    k_mutex_unlock(&core_lock);
+
+    uint32_t noack = kb_esb_radio_stats.ptx_no_ack, bad = kb_esb_radio_stats.ptx_bad_ack;
+    LOG_INF("%s, ch %u: %u attempts, %u acked, %u no ack, %u bad ack (last %d s)",
+            up ? "up" : "down", ch, att - last_att, ack - last_ack, noack - last_noack,
+            bad - last_bad, STATS_EVERY_MS / 1000);
+    last_att = att;
+    last_ack = ack;
+    last_noack = noack;
+    last_bad = bad;
+    k_work_schedule(&stats_work, K_MSEC(STATS_EVERY_MS));
+}
+
 /* ── activity ─────────────────────────────────────────────────────────── */
 
 static int on_activity(const zmk_event_t *eh) {
@@ -298,6 +325,9 @@ static int kb_esb_peripheral_init(void) {
     k_thread_create(&radio_thread_data, radio_stack, K_THREAD_STACK_SIZEOF(radio_stack),
                     radio_thread, NULL, NULL, NULL, CONFIG_KB_ESB_THREAD_PRIORITY, 0, K_NO_WAIT);
     k_thread_name_set(&radio_thread_data, "kb_esb");
+    if (IS_ENABLED(CONFIG_LOG)) {
+        k_work_schedule(&stats_work, K_MSEC(STATS_EVERY_MS));
+    }
 
     LOG_INF("kb-esb half %d, session %02x, %d channels", PERIPHERAL_ID, core.session,
             (int)ARRAY_SIZE(kb_esb_channels));

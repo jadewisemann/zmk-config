@@ -65,6 +65,7 @@ static struct kb_esb_central_cfg CCFG = {
     .reorder_window_us = REORDER_WINDOW_US,
     .tx_latency_us = EXCH_US, /* packets are processed at the end of the exchange */
     .lag_us = 125000,         /* a 100 ms keep-alive (+12.5% jitter) missed */
+    .lag_max_us = 20000,      /* CONFIG_KB_ESB_LAG_WAIT_MAX_US */
 };
 
 enum episode_kind { EP_NAV, EP_NUM, EP_STICKY, EP_ROLL, EP_THUMBS, EP_HRM, EP_KINDS };
@@ -97,6 +98,8 @@ struct scenario {
     const char *what;
     usec duration;     /* typing stops 3 s before the end, then quiet */
     double ul_loss, dl_loss;
+    double half_loss[N_HALVES]; /* extra loss, both ways, for one half only */
+    usec max_p99_right;  /* p99 latency of the right half's keys alone (0 = unchecked) */
     double typing_rate; /* 0 = no typing (idle); episodes/s for SCRIPT_KEYMAP */
     enum script_kind script;
     bool dongle_starts_off;
@@ -203,6 +206,8 @@ struct sim {
     /* latency of matched transitions */
     usec *lat;
     int n_lat;
+    usec *lat_right;
+    int n_lat_right;
 
     /* raised timestamp minus when the key really changed */
     usec *ts_err;
@@ -246,6 +251,9 @@ static void d_key(void *ctx, uint8_t src, uint8_t pos, bool pressed, uint32_t t_
     if (h->matched < h->n_truth && h->truth[h->matched].pos == pos &&
         h->truth[h->matched].pressed == pressed) {
         S.lat[S.n_lat++] = S.now - h->truth[h->matched].t;
+        if (src == 1) {
+            S.lat_right[S.n_lat_right++] = S.now - h->truth[h->matched].t;
+        }
 
         if (S.verbose > 2 && S.now - h->truth[h->matched].t > 3000) {
             printf("  slow: half %u pos %u %s took %llu us, queue %u, fails %u, ch %u/%u\n", src,
@@ -588,7 +596,7 @@ static void finish_exchange(struct half *h) {
 
     h->busy = false;
     bool heard = d->on && kb_esb_central_channel_index(&d->c) == h->ch && !jammed(h->ch) &&
-                 !h->collided && frand() >= S.ul_loss;
+                 !h->collided && frand() >= S.ul_loss && frand() >= S.sc->half_loss[h->id];
     if (heard) {
         /* The dongle acknowledges with what it had prepared before this
          * packet, then processes it (as the ISR / workqueue split does). */
@@ -602,7 +610,7 @@ static void finish_exchange(struct half *h) {
         if (h->recovered_at < S.last_disruption) {
             h->recovered_at = S.now;
         }
-        acked = !jammed(h->ch) && frand() >= S.dl_loss;
+        acked = !jammed(h->ch) && frand() >= S.dl_loss && frand() >= S.sc->half_loss[h->id];
     }
 
     cmd_target = h;
@@ -683,7 +691,9 @@ static void run(const struct scenario *sc, uint32_t seed, int verbose) {
     memset(&S, 0, sizeof(S));
     static usec lat_buf[N_HALVES * MAX_LOG];
     static usec ts_buf[N_HALVES * MAX_LOG];
+    static usec lat_right_buf[MAX_LOG];
     S.lat = lat_buf;
+    S.lat_right = lat_right_buf;
     S.ts_err = ts_buf;
     S.sc = sc;
     S.rng = seed * 2654435761u + 1;
@@ -881,8 +891,14 @@ static void check_scenario(const struct scenario *sc, uint32_t seed) {
         const uint8_t *dk = S.d.c.src[i].keys;
         static const uint8_t none[KB_ESB_KEY_BYTES];
 
+        /* A half on a link that barely works (flaky-left) is still retrying
+         * when the run ends; only its effect on the other half is checked. */
+        bool settles = sc->half_loss[i] < 0.5;
+
         /* No stuck keys, no missing keys. */
-        if (h->on && S.d.on) {
+        if (!settles) {
+            /* skip */
+        } else if (h->on && S.d.on) {
             CHECK(memcmp(dk, h->p.keys, KB_ESB_KEY_BYTES) == 0,
                   "[%s] half %d: dongle key state differs from the half at the end", tag, i);
         } else {
@@ -930,7 +946,7 @@ static void check_scenario(const struct scenario *sc, uint32_t seed) {
                   h->invoke_rx[k], prev);
             prev = h->invoke_rx[k];
         }
-        if (h->on && S.d.on && S.d.leds_tx) {
+        if (settles && h->on && S.d.on && S.d.leds_tx) {
             CHECK(h->leds == (uint8_t)S.d.leds_tx, "[%s] half %d: LEDs %d, dongle sent %d", tag,
                   i, h->leds, S.d.leds_tx);
         }
@@ -955,6 +971,14 @@ static void check_scenario(const struct scenario *sc, uint32_t seed) {
 
     if (sc->exact) {
         cross_order();
+    }
+
+    if (S.n_lat_right > 0 && sc->max_p99_right) {
+        qsort(S.lat_right, (size_t)S.n_lat_right, sizeof(usec), cmp_usec);
+        usec p99 = S.lat_right[(S.n_lat_right * 99) / 100];
+        usec w = CCFG.reorder_window_us;
+        CHECK(p99 <= sc->max_p99_right + w, "[%s] right half p99 latency %llu us > %llu", tag,
+              (unsigned long long)p99, (unsigned long long)(sc->max_p99_right + w));
     }
 
     if (S.n_lat > 0 && (sc->max_p99 || sc->max_latency)) {
@@ -1075,6 +1099,14 @@ static const struct scenario SCENARIOS[] = {
                     {8 * SEC + 540 * MS, A_EXPECT_RELEASED, 1},
                     {12 * SEC, A_HALF_ON, 1}},
         .n_actions = 3,
+    },
+    {
+        .name = "flaky-left",
+        .what = "left half loses 90% of its packets each way, right half is clean",
+        .duration = 30 * SEC, .typing_rate = 8, .half_loss = {0.90, 0.0},
+        /* The right half's keys must not wait on a half that keeps dropping
+         * out: at most a short lag wait on top of the reorder window. */
+        .max_p99_right = 30 * MS,
     },
     {
         .name = "half-dies",

@@ -110,13 +110,17 @@ uint32_t kb_esb_central_flush(struct kb_esb_central *c, uint32_t now_us) {
             }
         }
         if (!due) {
-            if (lagging) {
-                c->stats.lag_waits++;
-                return LAG_RECHECK_US;
-            }
-            uint32_t deadline = k->t_us + c->cfg.reorder_window_us;
+            uint32_t deadline =
+                k->t_us + c->cfg.reorder_window_us + (lagging ? c->cfg.lag_max_us : 0);
             if (!kb_esb_time_reached(now_us, deadline)) {
-                return deadline - now_us;
+                uint32_t wait = deadline - now_us;
+                if (lagging) {
+                    c->stats.lag_waits++;
+                    if (wait > LAG_RECHECK_US) {
+                        wait = LAG_RECHECK_US;
+                    }
+                }
+                return wait;
             }
             c->stats.forced++;
         }

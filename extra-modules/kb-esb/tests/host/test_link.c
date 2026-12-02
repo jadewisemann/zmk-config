@@ -160,10 +160,16 @@ static void test_retry_hop_backoff(void) {
     CHECK(attempts == 24, "24 attempts per burst (%d)", attempts);
     CHECK(seen == 0x7, "every channel tried");
     CHECK(n.kind == KB_ESB_NEXT_SLEEP_MS && n.value == 20, "first backoff 20 ms");
-    for (int i = 0; i < 24; i++) {
-        n = xchg(&p, &c, 0, false, false, 0);
+    /* A key is waiting: the first 10 bursts come back after the shortest
+     * backoff, then the backoff grows as usual. */
+    for (int burst = 2; burst <= 12; burst++) {
+        for (int i = 0; i < 24; i++) {
+            n = xchg(&p, &c, 0, false, false, 0);
+        }
+        uint32_t want = burst <= 11 ? 20 : 40;
+        CHECK(n.kind == KB_ESB_NEXT_SLEEP_MS && n.value == want, "burst %d backs off %u ms (%u)",
+              burst, want, n.value);
     }
-    CHECK(n.kind == KB_ESB_NEXT_SLEEP_MS && n.value == 40, "backoff doubles");
     CHECK(kb_esb_periph_has_pending(&p), "key still queued");
 
     n = xchg(&p, &c, 0, true, true, 5);

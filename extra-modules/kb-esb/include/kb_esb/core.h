@@ -112,6 +112,7 @@ struct kb_esb_periph {
     bool hop_pending;
     uint16_t burst_fails;
     uint16_t backoff_ms;
+    uint8_t quick_bursts; /* bursts retried without backoff since the last key change */
     bool connected;
 
     struct kb_esb_periph_stats stats;
@@ -172,9 +173,12 @@ struct kb_esb_central_cfg {
     uint16_t tx_latency_us;
     /* An active half silent this long has missed a keep-alive: it is
      * probably retrying with older transitions queued, so the others' keys
-     * wait for it (until it is heard or times out) instead of only for
-     * reorder_window_us. 0 = never. */
+     * wait for it instead of only for reorder_window_us. 0 = never. */
     uint32_t lag_us;
+    /* How much longer than reorder_window_us a key may wait for a lagging
+     * half. A half that keeps dropping out must not hold the other one's
+     * keys back for a whole link timeout. */
+    uint32_t lag_max_us;
 };
 
 struct kb_esb_central_ops {

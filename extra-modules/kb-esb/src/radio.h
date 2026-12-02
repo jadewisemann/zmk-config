@@ -25,6 +25,16 @@ struct kb_esb_radio_addr {
     uint8_t prefix[8];
 };
 
+/* Diagnostics, cumulative since boot (read without locking; approximate). */
+struct kb_esb_radio_stats {
+    uint32_t ptx_no_ack;    /* half: nothing heard back in time */
+    uint32_t ptx_bad_ack;   /* half: something heard, but bad CRC / length, or radio stuck */
+    uint32_t prx_ok[8];     /* dongle: good packets per pipe (each one acknowledged) */
+    uint32_t prx_crc_err;   /* dongle: packets with an address match but a bad CRC */
+};
+
+extern struct kb_esb_radio_stats kb_esb_radio_stats;
+
 int kb_esb_radio_init(const struct kb_esb_radio_addr *addr, int8_t tx_power_dbm);
 
 /* Half. Returns the acknowledgement length (>= 0) or -ETIMEDOUT / -EIO. */
