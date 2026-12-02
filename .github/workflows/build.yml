@@ -194,13 +194,29 @@ jobs:
           path: out/*.uf2
           if-no-files-found: error
 
+  # The build jobs pack several firmwares each, so their artifacts mix modes
+  # (fw-klotz-bledongle-dongle also holds other parts). Merge them into one
+  # `firmware` artifact where every .uf2 carries its full name, and drop the
+  # per-job ones so nobody downloads the wrong zip.
+  firmware:
+    name: Collect firmware
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/upload-artifact/merge@v7
+        with:
+          name: firmware
+          pattern: fw-*
+          delete-merged: true
+
   # main keeps one rolling `latest` release that is updated in place on every
   # push, so the newest build is always downloadable without piling up releases.
   # Pushing a tag like v1.2.0 publishes a permanent release under that name.
   # Other branches never release; their files are on the Actions run.
   release:
     name: Release
-    needs: [build, testbed]
+    needs: [build, firmware, testbed]
     if: startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && github.event_name != 'pull_request')
     runs-on: ubuntu-latest
     env:
@@ -210,8 +226,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: fw-*
-          merge-multiple: true
+          name: firmware
           path: firmware
 
       # Every .uf2 is attached with the release in its name
