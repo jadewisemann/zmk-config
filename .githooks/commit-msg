@@ -1,3 +1,0 @@
-#!/bin/sh
-# Drops Claude attribution lines from every commit message (see CLAUDE.md).
-exec python3 "$(git rev-parse --show-toplevel)/scripts/check_attribution.py" strip "$1"
