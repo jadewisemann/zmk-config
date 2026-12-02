@@ -8,10 +8,8 @@ manifest:
       url-base: https://github.com/dhruvinsh
     - name: duckyb
       url-base: https://github.com/duckyb
-    - name: jadewisemann
-      url-base: https://github.com/jadewisemann
-    - name: kumbung01
-      url-base: https://github.com/kumbung01
+    - name: badjeff
+      url-base: https://github.com/badjeff
     - name: nrfconnect
       url-base: https://github.com/nrfconnect
   # Revisions are pinned on purpose. `revision: main` meant every CI run could
@@ -42,23 +40,18 @@ manifest:
       remote: duckyb
       revision: a3ab64fa7779f82675695f3d7d17f705f840da25
       path: modules/urchin-zmk-module
-    # Our own fork, so RX-framing / sleep fixes actually land in the build.
-    # Upstream is kumbung01/zmk-feature-split-esb.
-    # 57a31ec adds whole-key state resync on reconnect / failed sends - the
-    # stuck-key fix. Lost releases used to stay lost: esb_tdma_stop() wipes the
-    # TX ring via reset_tx_all(), a full ring makes send_data() fail with the
-    # return ignored, and nothing re-sent the bitmap after reconnect.
-    - name: zmk-feature-split-esb
-      remote: jadewisemann
-      revision: 57a31ec621384e736796bc50c46f1e6a4227ef3a
-      path: modules/zmk-feature-split-esb
+    # The ESB split transport itself is not fetched here: it is vendored in
+    # extra-modules/zmk-feature-split-esb (badjeff/zmk-feature-split-esb).
+    # nRF Connect SDK 3.1 with the defaults ZMK's Zephyr needs (the module's
+    # documented manifest). 9b3d262 is the branch head before its Dec 2026
+    # SoftDevice/PSA change, which only the BLE+ESB setup uses.
     - name: sdk-nrf
-      remote: kumbung01
-      revision: v3.1-branch-tdma-fhss
+      remote: badjeff
+      revision: 9b3d2623fdcd9c0fd0284f860beea924568c9826
       path: nrf
     - name: nrfxlib
       remote: nrfconnect
-      revision: v3.1-branch
+      revision: dfadf17305d8f000eda9aa74a5b9ff1c5647a23e  # v3.1-branch
       repo-path: sdk-nrfxlib
       path: nrfxlib
   self:

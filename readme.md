@@ -18,7 +18,7 @@ in `devices.yaml`:
 - `bleright`: like `ble` with the roles swapped: the right half is the central and pairs with the host.
 - `bledongle`: both halves connect to a nice!nano dongle over Bluetooth; the dongle plugs in over USB.
 - `bledongle-debounce`: `bledongle` with the halves registering a press after 1 ms of contact instead of ZMK's default 5 ms (release stays at 5 ms).
-- `esb`: both halves connect to a nice!nano dongle over ESB (lower latency); the dongle plugs in over USB.
+- `esb`: both halves connect to a nice!nano dongle over ESB (lower latency, [badjeff/zmk-feature-split-esb](https://github.com/badjeff/zmk-feature-split-esb)); the dongle plugs in over USB.
 
 Each release attaches every `.uf2` with the release in its name, e.g.
 `klotz-esb-left-v1.2.0.uf2` (or `klotz-esb-left-20261114-2ad5930.uf2` on `latest`), and

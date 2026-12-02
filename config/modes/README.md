@@ -13,9 +13,8 @@ order listed in `scripts/matrix.py`) + the device's own files in
 | `peripheral.conf` | left half when something else is the central (`bleright`, `bledongle`, `esb`) |
 | `ble_dongle.conf` | BLE dongle |
 | `debounce.conf` | both halves in `bledongle-debounce`: 1 ms press debounce |
-| `esb.conf` | every ESB build (halves and dongle) - radio settings must match |
-| `esb_half.conf` | both ESB halves: no idle before deep sleep, and the 32 MHz crystal kept running (`extra-modules/hfxo-always-on`) |
-| `esb_left.conf` / `esb_right.conf` | ESB peripheral IDs |
+| `esb.conf` | every ESB build (halves and dongle), on `extra-modules/zmk-feature-split-esb` - radio settings must match |
+| `esb_left.conf` / `esb_right.conf` | ESB peripheral IDs (1 and 2) |
 | `esb_dongle.conf` | ESB dongle |
 
 ## esb2

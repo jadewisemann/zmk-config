@@ -1,8 +1,9 @@
 # kb-esb: dongle split link over the nRF radio (mode `esb2`)
 
-A from-scratch replacement for the `esb` mode's stack
-(`jadewisemann/zmk-feature-split-esb` on top of the `kumbung01/sdk-nrf`
-TDMA/FHSS fork of Nordic's ESB library). It drives the nRF52 RADIO
+A from-scratch replacement for the stack the `esb` mode used until
+December 2026 (`jadewisemann/zmk-feature-split-esb` on top of the
+`kumbung01/sdk-nrf` TDMA/FHSS fork of Nordic's ESB library; `esb` now builds
+on `badjeff/zmk-feature-split-esb`). It drives the nRF52 RADIO
 registers itself, so it builds on the plain ZMK manifest (`config/west.yml`)
 with nothing from the nRF Connect SDK.
 
