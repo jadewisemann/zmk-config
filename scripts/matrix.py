@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = {"ble": "config", "bleright": "config", "bledongle": "config", "usb": "config",
+MANIFEST = {"ble": "config", "bleright": "config", "bledongle": "config", "bledongle-debounce": "config", "usb": "config",
             "esb": "config-esb", "esb2": "config"}
 NO_BLE = {"esb", "esb2", "usb"}  # builds without the &bt behavior
 # Local Zephyr modules (extra-modules/<name>) each mode builds with. Their
@@ -42,9 +42,10 @@ def targets(dev_id, dev, dongle_board):
             yield m, "left", board, f"{shield}_left", mode("half", "ble", "peripheral") + half, []
             yield (m, "right", board, f"{shield}_right",
                    mode("half", "ble", "central", "ble_central") + half, [])
-        elif m == "bledongle":
-            yield m, "left", board, f"{shield}_left", mode("half", "ble", "peripheral") + half, []
-            yield m, "right", board, f"{shield}_right", mode("half", "ble") + half, []
+        elif m in ("bledongle", "bledongle-debounce"):
+            fast = mode("debounce") if m == "bledongle-debounce" else []
+            yield m, "left", board, f"{shield}_left", mode("half", "ble", "peripheral") + half + fast, []
+            yield m, "right", board, f"{shield}_right", mode("half", "ble") + half + fast, []
             yield (m, "dongle", dongle_board, "kb_dongle",
                    mode("ble", "ble_central", "ble_dongle") + dongle, [f"{d}/dongle.overlay"])
         elif m == "esb":

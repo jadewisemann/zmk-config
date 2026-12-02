@@ -14,6 +14,7 @@
 #   ble        left half is the central, connects to the host over Bluetooth
 #   bleright   same as ble with the roles swapped: right half is the central
 #   bledongle  both halves are peripherals of a BLE dongle (USB to the host)
+#   bledongle-debounce  same as bledongle, halves register a press after 1 ms instead of 5
 #   esb        both halves talk ESB to a dongle (USB to the host)
 #   esb2       same topology, redesigned link (extra-modules/kb-esb); not compatible with esb
 #   usb        one-piece wired keyboard
@@ -24,17 +25,17 @@ keyboards:
   klotz:
     board: nice_nano//zmk
     shield: klotz
-    modes: [ble, bleright, bledongle, esb, esb2]
+    modes: [ble, bleright, bledongle, bledongle-debounce, esb, esb2]
 
   urchin:
     board: nice_nano//zmk
     shield: urchin           # from duckyb/urchin-zmk-module (west module)
-    modes: [ble, bledongle, esb, esb2]
+    modes: [ble, bledongle, bledongle-debounce, esb, esb2]
 
   totem:
     board: xiao_ble//zmk
     shield: totem
-    modes: [ble, bledongle, esb, esb2]
+    modes: [ble, bledongle, bledongle-debounce, esb, esb2]
 
   tc36k:
     board: rpi_pico//zmk
