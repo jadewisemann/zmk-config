@@ -221,15 +221,45 @@ static int zmk_split_esb_peripheral_init(void) {
 
 SYS_INIT(zmk_split_esb_peripheral_init, APPLICATION, CONFIG_KERNEL_INIT_PRIORITY_DEFAULT);
 
+static bool is_valid_received_payload(const struct esb_command_envelope *env) {
+    size_t data_size;
+    switch (env->payload.cmd.type) {
+    case ZMK_SPLIT_TRANSPORT_CENTRAL_CMD_TYPE_POLL_EVENTS:
+        data_size = 0;
+        break;
+    case ZMK_SPLIT_TRANSPORT_CENTRAL_CMD_TYPE_INVOKE_BEHAVIOR:
+        data_size = sizeof(env->payload.cmd.data.invoke_behavior);
+        break;
+    case ZMK_SPLIT_TRANSPORT_CENTRAL_CMD_TYPE_SET_PHYSICAL_LAYOUT:
+        data_size = sizeof(env->payload.cmd.data.set_physical_layout);
+        break;
+    case ZMK_SPLIT_TRANSPORT_CENTRAL_CMD_TYPE_SET_HID_INDICATORS:
+        data_size = sizeof(env->payload.cmd.data.set_hid_indicators);
+        break;
+    default:
+        return false;
+    }
+    return env->prefix.payload_size == sizeof(env->payload.source) +
+           sizeof(env->payload.cmd.type) + data_size;
+}
+
 static void process_rx_work_cb(struct k_work *work) {
     for (int pipe = 0; pipe < CONFIG_ESB_PIPE_COUNT; pipe++) {
         struct ring_buf *rx_buf = &state.rx_bufs[pipe];
-        while (ring_buf_size_get(rx_buf) > ESB_MSG_EXTRA_SIZE) {
-            struct esb_command_envelope env;
+        while (ring_buf_size_get(rx_buf) >= sizeof(struct esb_msg_prefix)) {
+            struct esb_command_envelope env = {0};
             int item_err = zmk_split_esb_get_item(rx_buf, (uint8_t *)&env,
                                                   sizeof(struct esb_command_envelope));
+            if (item_err == -EAGAIN) {
+                /* Do not spin on an unchanged partial frame; service other pipes. */
+                break;
+            }
             switch (item_err) {
             case 0:
+                if (!is_valid_received_payload(&env)) {
+                    LOG_WRN("Ignoring command with invalid type or wire length");
+                    break;
+                }
                 if (env.payload.cmd.type == ZMK_SPLIT_TRANSPORT_CENTRAL_CMD_TYPE_POLL_EVENTS) {
                     // begin_tx(); // NOTE: Shall NOT be called from central due to ESB natural.
                     break;
@@ -240,8 +270,6 @@ static void process_rx_work_cb(struct k_work *work) {
                     break;
                 }
                 zmk_split_transport_peripheral_command_handler(&esb_peripheral, env.payload.cmd);
-                break;
-            case -EAGAIN:
                 break;
             default:
                 // LOG_WRN("Issue fetching an item from the RX buffer: %d", item_err);

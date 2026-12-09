@@ -113,12 +113,8 @@ void zmk_split_esb_cb(app_esb_event_t *event, struct zmk_split_esb_state *state)
 }
 
 int zmk_split_esb_get_item(struct ring_buf *rx_buf, uint8_t *env, size_t env_size) {
-    // RX buffer only has prefix + postfix
-    while (ring_buf_size_get(rx_buf) > (sizeof(struct esb_msg_prefix) 
-#if IS_ENABLED(CONFIG_ZMK_SPLIT_ESB_MSG_POSTFIX_CRC)
-            + sizeof(struct esb_msg_postfix)
-#endif
-    )) {
+    /* A complete prefix tells us the real wire length, including small commands. */
+    while (ring_buf_size_get(rx_buf) >= sizeof(struct esb_msg_prefix)) {
         struct esb_msg_prefix prefix;
 
         __ASSERT_EVAL(
@@ -148,11 +144,7 @@ int zmk_split_esb_get_item(struct ring_buf *rx_buf, uint8_t *env, size_t env_siz
             return -EINVAL;
         }
 
-        if (ring_buf_size_get(rx_buf) < (payload_to_read 
-#if IS_ENABLED(CONFIG_ZMK_SPLIT_ESB_MSG_POSTFIX_CRC)
-            + sizeof(struct esb_msg_postfix)
-#endif
-        )) {
+        if (ring_buf_size_get(rx_buf) < ESB_MSG_WIRE_EXTRA_SIZE + prefix.payload_size) {
             return -EAGAIN;
         }
 

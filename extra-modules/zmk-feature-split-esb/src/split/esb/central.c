@@ -213,15 +213,45 @@ SYS_INIT(zmk_split_esb_central_init, APPLICATION, CONFIG_KERNEL_INIT_PRIORITY_DE
 
 extern const struct zmk_split_transport_central *active_transport;
 
+static bool is_valid_received_payload(const struct esb_event_envelope *env) {
+    size_t data_size;
+    switch (env->payload.event.type) {
+    case ZMK_SPLIT_TRANSPORT_PERIPHERAL_EVENT_TYPE_INPUT_EVENT:
+        data_size = sizeof(env->payload.event.data.input_event);
+        break;
+    case ZMK_SPLIT_TRANSPORT_PERIPHERAL_EVENT_TYPE_KEY_POSITION_EVENT:
+        data_size = sizeof(env->payload.event.data.key_position_event);
+        break;
+    case ZMK_SPLIT_TRANSPORT_PERIPHERAL_EVENT_TYPE_SENSOR_EVENT:
+        data_size = sizeof(env->payload.event.data.sensor_event);
+        break;
+    case ZMK_SPLIT_TRANSPORT_PERIPHERAL_EVENT_TYPE_BATTERY_EVENT:
+        data_size = sizeof(env->payload.event.data.battery_event);
+        break;
+    default:
+        return false;
+    }
+    return env->prefix.payload_size == sizeof(env->payload.source) +
+           sizeof(env->payload.event.type) + data_size;
+}
+
 static void process_rx_work_cb(struct k_work *work) {
     for (int pipe = 0; pipe < CONFIG_ESB_PIPE_COUNT; pipe++) {
         struct ring_buf *rx_buf = &state.rx_bufs[pipe];
-        while (ring_buf_size_get(rx_buf) > ESB_MSG_EXTRA_SIZE) {
-            struct esb_event_envelope env;
+        while (ring_buf_size_get(rx_buf) >= sizeof(struct esb_msg_prefix)) {
+            struct esb_event_envelope env = {0};
             int item_err = zmk_split_esb_get_item(rx_buf, (uint8_t *)&env, 
                                                   sizeof(struct esb_event_envelope));
+            if (item_err == -EAGAIN) {
+                /* Do not spin on an unchanged partial frame; service other pipes. */
+                break;
+            }
             switch (item_err) {
             case 0:
+                if (!is_valid_received_payload(&env)) {
+                    LOG_WRN("Ignoring event with invalid type or wire length");
+                    break;
+                }
                 if (&esb_central == active_transport) {
 
                     static uint8_t key_pos_states[(CONFIG_ZMK_SPLIT_ESB_AUTO_HEAL_KEY_POS_MAX + 8) / 8];
@@ -256,8 +286,6 @@ static void process_rx_work_cb(struct k_work *work) {
 
                 zmk_split_transport_central_peripheral_event_handler(
                     &esb_central, env.payload.source, env.payload.event);
-                break;
-            case -EAGAIN:
                 break;
             case -EINVAL:
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_ESB_RF_CH_HOP)

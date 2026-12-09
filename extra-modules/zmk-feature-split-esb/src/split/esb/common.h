@@ -51,10 +51,12 @@ struct esb_msg_meta {
 } __packed;
 
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_ESB_MSG_POSTFIX_CRC)
-#define ESB_MSG_EXTRA_SIZE (sizeof(struct esb_msg_prefix) + sizeof(struct esb_msg_postfix) + sizeof(struct esb_msg_meta))
+#define ESB_MSG_WIRE_EXTRA_SIZE (sizeof(struct esb_msg_prefix) + sizeof(struct esb_msg_postfix))
 #else
-#define ESB_MSG_EXTRA_SIZE (sizeof(struct esb_msg_prefix) + sizeof(struct esb_msg_meta))
+#define ESB_MSG_WIRE_EXTRA_SIZE sizeof(struct esb_msg_prefix)
 #endif
+/* Local TX metadata is stripped before transmission; never use it as an RX gate. */
+#define ESB_MSG_EXTRA_SIZE (ESB_MSG_WIRE_EXTRA_SIZE + sizeof(struct esb_msg_meta))
 
 typedef void (*zmk_split_esb_process_rx_callback_t)(uint8_t pipe);
 
