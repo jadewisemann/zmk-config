@@ -2737,6 +2737,18 @@ static void central_prepare_tx(void)
 	bool is_ctrl = !slot_synced ||
 		       (data_length == 0 && CONFIG_ZMK_ESB_POLLING_RATE <= 1000);
 
+	/* Above 1 kHz, still send the slot parameters to a pipe that has been
+	 * quiet for the peripheral's own limit: it has dropped to desync and can
+	 * use nothing else, so without this it waits out the central's 3 s. An
+	 * idle synced peripheral still answers every heartbeat (250 ms), so it is
+	 * only this quiet after missing one; this costs nothing on a working link.
+	 * Only on polls without a payload, like the rule above. */
+	if (!is_ctrl && data_length == 0 &&
+	    NRF_RTC_WRAP(tx_start - slots.last_sync[resolve_pipe(pipe)]) >
+		    k_ms_to_ticks_near32(DESYNC_LIMIT_MS_PERIPHERAL)) {
+		is_ctrl = true;
+	}
+
 	if (is_ctrl) {
 		packet_length += sizeof(struct esb_ctrl_packet);
 		set_control_packet(tx_packet->data);
