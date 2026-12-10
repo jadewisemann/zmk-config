@@ -34,34 +34,6 @@ jobs:
           yq -o=json devices.yaml | python3 scripts/matrix.py --check
           echo "matrix=$(yq -o=json devices.yaml | python3 scripts/matrix.py)" >> "$GITHUB_OUTPUT"
 
-
-  # The esb2 link's protocol core on the host, with sanitizers: unit tests
-  # and a simulation of both halves and the dongle over a lossy channel
-  # (extra-modules/kb-esb/tests/host). The report goes to the run summary.
-  testbed:
-    name: ESB2 testbed
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Build
-        run: |
-          cmake -S extra-modules/kb-esb/tests/host -B build/kb-esb-tests
-          cmake --build build/kb-esb-tests
-
-      - name: Unit tests and simulation
-        run: ctest --test-dir build/kb-esb-tests --output-on-failure
-
-      - name: Long simulation
-        run: |
-          build/kb-esb-tests/sim --seeds 64 --summary | tee sim-report.txt
-          {
-            echo '### ESB2 testbed'
-            echo '```'
-            cat sim-report.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
   # Saves the west cache for each manifest. Runs alongside the builds (they
   # never wait for it) and exits early when the cache already exists. It lives
   # in the same container as the builds so the cache key/version matches.
@@ -216,7 +188,7 @@ jobs:
   # Other branches never release; their files are on the Actions run.
   release:
     name: Release
-    needs: [build, firmware, testbed]
+    needs: [build, firmware]
     if: startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && github.event_name != 'pull_request')
     runs-on: ubuntu-latest
     env:

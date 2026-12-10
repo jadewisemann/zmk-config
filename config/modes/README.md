@@ -17,19 +17,3 @@ order listed in `scripts/matrix.py`) + the device's own files in
 | `esb_left.conf` / `esb_right.conf` | ESB peripheral IDs (1 and 2) |
 | `esb_dongle.conf` | ESB dongle |
 
-## esb2
-
-`esb2` is the redesigned ESB link in `extra-modules/kb-esb`, built like every
-other mode for the keyboards that list it in `devices.yaml`. It is not
-compatible with `esb`: flash the halves and the dongle of the same mode.
-
-| file | used by |
-|---|---|
-| `esb2.conf` | every esb2 build (halves and dongle) |
-| `esb2_left.conf` / `esb2_right.conf` | esb2 peripheral IDs |
-| `esb2_dongle.conf` | esb2 dongle |
-
-The esb2 dongle puts the two halves' keys back in the order they were pressed
-before ZMK sees them (layer keys, hold-taps, sticky keys and combos depend on
-it), which costs up to `CONFIG_KB_ESB_REORDER_WINDOW_US` (3 ms) per key; see
-`extra-modules/kb-esb/README.md`.

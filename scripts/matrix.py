@@ -14,11 +14,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = {"ble": "config", "bleright": "config", "bledongle": "config", "bledongle-debounce": "config", "usb": "config",
-            "esb": "config-esb", "esb2": "config"}
-NO_BLE = {"esb", "esb2", "usb"}  # builds without the &bt behavior
+            "esb": "config-esb"}
+NO_BLE = {"esb", "usb"}  # builds without the &bt behavior
 # Local Zephyr modules (extra-modules/<name>) each mode builds with. Their
 # Kconfig options stay off unless a .conf enables them.
-MODULES = {"esb": ["zmk-feature-split-esb"], "esb2": ["kb-esb"]}
+MODULES = {"esb": ["zmk-feature-split-esb"]}
 
 
 def mode(*names):
@@ -54,16 +54,6 @@ def targets(dev_id, dev, dongle_board):
             yield m, "right", board, f"{shield}_right", mode("half", "esb", "esb_right") + half, esb
             yield (m, "dongle", dongle_board, "kb_dongle",
                    mode("esb", "esb_dongle") + dongle, [f"{d}/dongle.overlay"] + esb)
-        elif m == "esb2":
-            esb = [f"{d}/esb.overlay"]
-            yield m, "left", board, f"{shield}_left", mode("half", "esb2", "esb2_left", "peripheral") + half, esb
-            yield m, "right", board, f"{shield}_right", mode("half", "esb2", "esb2_right") + half, esb
-            yield (m, "dongle", dongle_board, "kb_dongle",
-                   mode("esb2", "esb2_dongle") + dongle, [f"{d}/dongle.overlay"] + esb)
-            # Same dongle, plus link counters on a USB serial port (diagnostics).
-            yield (m, "dongle-log", dongle_board, "kb_dongle",
-                   mode("esb2", "esb2_dongle") + dongle + mode("usb_logging"),
-                   [f"{d}/dongle.overlay"] + esb + ["config/modes/usb_logging.overlay"])
         elif m == "usb":
             yield m, None, board, shield, optional(f"{d}/usb.conf"), []
         else:
@@ -114,9 +104,9 @@ def main():
 
 
 # GitHub runs at most 20 jobs at once on a personal account; the cache job
-# takes 2 and the testbed 1. Each job also pays ~45s of container start + cache restore, so pack
+# takes 2. Each job also pays ~45s of container start + cache restore, so pack
 # targets of the same manifest together until everything fits in one wave.
-MAX_JOBS = 17
+MAX_JOBS = 18
 
 
 def group(targets):

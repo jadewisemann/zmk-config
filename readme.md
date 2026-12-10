@@ -30,10 +30,7 @@ Positions 0-33 are the same on every keyboard; TOTEM's and TC36K's extra keys co
 Every push to `main` builds all firmware in parallel and updates the single `latest`
 release, so the newest build is always on the Releases page.
 
-`esb2` is a from-scratch replacement for the ESB link that needs neither the ESB module
-nor the nRF Connect SDK fork (`extra-modules/kb-esb`, see its README). It is built with
-everything else, and every push also runs its simulation testbed (results in the run
-summary). `esb2` does not talk to `esb`; flash all three parts of the same mode. Pushing a tag such as
+Pushing a tag such as
 `v1.2.0` (`git tag v1.2.0 && git push origin v1.2.0`) publishes a permanent release under
 that name. Other branches build without releasing: every `.uf2` is in the run's `firmware` artifact.
 
