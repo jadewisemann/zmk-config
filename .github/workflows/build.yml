@@ -185,7 +185,8 @@ jobs:
   # main keeps one rolling `latest` release that is updated in place on every
   # push, so the newest build is always downloadable without piling up releases.
   # Pushing a tag like v1.2.0 publishes a permanent release under that name.
-  # Other branches never release; their files are on the Actions run.
+  # Other branches only update the `nightly` pre-release (KLOTZ ESB, below);
+  # all their files are on the Actions run.
   release:
     name: Release
     needs: [build, firmware]
@@ -236,5 +237,58 @@ jobs:
             done
           else
             gh release create latest dist/*.uf2 --latest \
+              --verify-tag --title "$title" --notes-file notes.md
+          fi
+
+  # Every other branch updates one rolling `nightly` pre-release with only the
+  # KLOTZ ESB firmware (every esb* mode) and its settings reset, for trying ESB
+  # experiments on the keyboard before they reach main. The newest push to any
+  # such branch replaces it; `latest` is left alone.
+  nightly:
+    name: Nightly (KLOTZ ESB)
+    needs: [build, firmware]
+    if: github.ref_type == 'branch' && github.ref != 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware
+          path: firmware
+
+      - name: Prepare files and notes
+        run: |
+          mkdir nightly
+          cp firmware/klotz-esb*.uf2 firmware/reset-nice_nano.uf2 nightly/
+          suffix=$(TZ=Asia/Seoul git log -1 --date=format-local:%Y%m%d --format=%cd)-${GITHUB_SHA::7}
+          yq -o=json devices.yaml | python3 -c '
+          import json, sys
+          cfg = json.load(sys.stdin)
+          kb = cfg["keyboards"]["klotz"]
+          kb["modes"] = [m for m in kb["modes"] if m.startswith("esb")]
+          cfg["keyboards"] = {"klotz": kb}
+          json.dump(cfg, sys.stdout)' \
+            | python3 scripts/release.py nightly nightly "$suffix" "$(git log -1 --format=%B)"
+          { echo "KLOTZ ESB test build of branch \`$GITHUB_REF_NAME\`, not merged into \`main\`."; echo; cat notes.md; } > notes.tmp
+          mv notes.tmp notes.md
+
+      # A pre-release, updated in place like `latest`.
+      - name: Update nightly
+        run: |
+          title="nightly ($GITHUB_REF_NAME, ${GITHUB_SHA::7})"
+          git push -f origin "$GITHUB_SHA:refs/tags/nightly"
+          if gh release view nightly >/dev/null 2>&1; then
+            old=$(gh release view nightly --json assets --jq '.assets[].name')
+            gh release edit nightly --draft=false --prerelease --latest=false \
+              --title "$title" --notes-file notes.md
+            gh release upload nightly dist/*.uf2 --clobber
+            for a in $old; do
+              [ -e "dist/$a" ] || gh release delete-asset nightly "$a" --yes
+            done
+          else
+            gh release create nightly dist/*.uf2 --prerelease --latest=false \
               --verify-tag --title "$title" --notes-file notes.md
           fi

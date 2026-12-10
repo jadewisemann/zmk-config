@@ -34,7 +34,8 @@ release, so the newest build is always on the Releases page.
 
 Pushing a tag such as
 `v1.2.0` (`git tag v1.2.0 && git push origin v1.2.0`) publishes a permanent release under
-that name. Other branches build without releasing: every `.uf2` is in the run's `firmware` artifact.
+that name. A push to any other branch updates the `nightly` pre-release with only the KLOTZ
+ESB firmware (every `esb*` mode) and the settings reset; every `.uf2` is in the run's `firmware` artifact.
 
 ### Adding a keyboard
 
