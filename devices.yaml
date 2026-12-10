@@ -16,6 +16,7 @@
 #   bledongle  both halves are peripherals of a BLE dongle (USB to the host)
 #   bledongle-debounce  same as bledongle, halves register a press after 1 ms instead of 5
 #   esb        both halves talk ESB to a dongle (USB to the host)
+#   esb-tdma   same topology on the older TDMA ESB stack at 2 kHz (trial); not compatible with esb
 #   usb        one-piece wired keyboard
 
 dongle_board: nice_nano//zmk
@@ -24,7 +25,7 @@ keyboards:
   klotz:
     board: nice_nano//zmk
     shield: klotz
-    modes: [ble, bleright, bledongle, bledongle-debounce, esb]
+    modes: [ble, bleright, bledongle, bledongle-debounce, esb, esb-tdma]
 
   urchin:
     board: nice_nano//zmk

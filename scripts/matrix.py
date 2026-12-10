@@ -14,11 +14,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = {"ble": "config", "bleright": "config", "bledongle": "config", "bledongle-debounce": "config", "usb": "config",
-            "esb": "config-esb"}
-NO_BLE = {"esb", "usb"}  # builds without the &bt behavior
+            "esb": "config-esb", "esb-tdma": "config-esb-tdma"}
+NO_BLE = {"esb", "esb-tdma", "usb"}  # builds without the &bt behavior
 # Local Zephyr modules (extra-modules/<name>) each mode builds with. Their
 # Kconfig options stay off unless a .conf enables them.
-MODULES = {"esb": ["zmk-feature-split-esb"]}
+MODULES = {"esb": ["zmk-feature-split-esb"], "esb-tdma": ["hfxo-always-on"]}
 
 
 def mode(*names):
@@ -54,6 +54,13 @@ def targets(dev_id, dev, dongle_board):
             yield m, "right", board, f"{shield}_right", mode("half", "esb", "esb_right") + half, esb
             yield (m, "dongle", dongle_board, "kb_dongle",
                    mode("esb", "esb_dongle") + dongle, [f"{d}/dongle.overlay"] + esb)
+        elif m == "esb-tdma":
+            esb = [f"{d}/esb.overlay"]
+            tdma = ["esb_tdma", "esb_tdma_half"]
+            yield m, "left", board, f"{shield}_left", mode("half", *tdma, "esb_tdma_left", "peripheral") + half, esb
+            yield m, "right", board, f"{shield}_right", mode("half", *tdma, "esb_tdma_right") + half, esb
+            yield (m, "dongle", dongle_board, "kb_dongle",
+                   mode("esb_tdma", "esb_tdma_dongle") + dongle, [f"{d}/dongle.overlay"] + esb)
         elif m == "usb":
             yield m, None, board, shield, optional(f"{d}/usb.conf"), []
         else:
@@ -104,9 +111,9 @@ def main():
 
 
 # GitHub runs at most 20 jobs at once on a personal account; the cache job
-# takes 2. Each job also pays ~45s of container start + cache restore, so pack
+# takes 3 (one per manifest). Each job also pays ~45s of container start + cache restore, so pack
 # targets of the same manifest together until everything fits in one wave.
-MAX_JOBS = 18
+MAX_JOBS = 17
 
 
 def group(targets):
