@@ -14,11 +14,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = {"ble": "config", "bleright": "config", "bledongle": "config", "bledongle-debounce": "config", "usb": "config",
-            "esb": "config-esb", "esb-tdma": "config-esb-tdma"}
-NO_BLE = {"esb", "esb-tdma", "usb"}  # builds without the &bt behavior
+            "esb": "config-esb", "esb-tdma": "config-esb-tdma",
+            "esb-tdma-fix": "config-esb-tdma-fix"}
+NO_BLE = {"esb", "esb-tdma", "esb-tdma-fix", "usb"}  # builds without the &bt behavior
 # Local Zephyr modules (extra-modules/<name>) each mode builds with. Their
 # Kconfig options stay off unless a .conf enables them.
-MODULES = {"esb": ["zmk-feature-split-esb"], "esb-tdma": ["hfxo-always-on"]}
+MODULES = {"esb": ["zmk-feature-split-esb"], "esb-tdma": ["hfxo-always-on"],
+           "esb-tdma-fix": ["hfxo-always-on", "zmk-split-esb"]}
 
 
 def mode(*names):
@@ -54,7 +56,7 @@ def targets(dev_id, dev, dongle_board):
             yield m, "right", board, f"{shield}_right", mode("half", "esb", "esb_right") + half, esb
             yield (m, "dongle", dongle_board, "kb_dongle",
                    mode("esb", "esb_dongle") + dongle, [f"{d}/dongle.overlay"] + esb)
-        elif m == "esb-tdma":
+        elif m in ("esb-tdma", "esb-tdma-fix"):
             esb = [f"{d}/esb.overlay"]
             tdma = ["esb_tdma", "esb_tdma_half"]
             yield m, "left", board, f"{shield}_left", mode("half", *tdma, "esb_tdma_left", "peripheral") + half, esb
@@ -111,9 +113,9 @@ def main():
 
 
 # GitHub runs at most 20 jobs at once on a personal account; the cache job
-# takes 3 (one per manifest). Each job also pays ~45s of container start + cache restore, so pack
+# takes 4 (one per manifest). Each job also pays ~45s of container start + cache restore, so pack
 # targets of the same manifest together until everything fits in one wave.
-MAX_JOBS = 17
+MAX_JOBS = 16
 
 
 def group(targets):

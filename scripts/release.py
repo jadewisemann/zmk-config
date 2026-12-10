@@ -19,7 +19,8 @@ base = f"https://github.com/{repo}/releases/download/{tag}"
 
 MODES = {"ble": "BLE", "bleright": "BLE (right central)", "bledongle": "BLE dongle",
          "bledongle-debounce": "BLE dongle, 1 ms press debounce", "esb": "ESB dongle",
-         "esb-tdma": "ESB dongle, 2 kHz TDMA (trial)", "usb": "Wired"}
+         "esb-tdma": "ESB dongle, 2 kHz TDMA (trial)",
+         "esb-tdma-fix": "ESB dongle, 2 kHz TDMA with link fixes (trial)", "usb": "Wired"}
 PARTS = ["left", "right", "dongle"]
 
 dist = Path("dist")
@@ -49,7 +50,7 @@ for kb_id, kb in cfg["keyboards"].items():
             rows.append(f"| {MODES[m]} | " + " | ".join(link(f"{kb_id}-{m}-{p}", p) for p in PARTS) + " |")
     out += [f"### {kb_id}", "", "| mode | left | right | dongle |", "|---|---|---|---|", *rows]
     resets = [link(f"reset-{kb['board'].split('/')[0]}", "reset")]
-    if kb["board"] != cfg["dongle_board"] and {"bledongle", "bledongle-debounce", "esb", "esb-tdma"} & set(kb["modes"]):
+    if kb["board"] != cfg["dongle_board"] and {"bledongle", "bledongle-debounce", "esb", "esb-tdma", "esb-tdma-fix"} & set(kb["modes"]):
         resets.append(link(f"reset-{cfg['dongle_board'].split('/')[0]}", "reset (dongle)"))
     resets = [r for r in resets if r]
     if resets:

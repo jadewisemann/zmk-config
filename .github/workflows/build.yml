@@ -45,7 +45,7 @@ jobs:
       image: zmkfirmware/zmk-build-arm:stable
     strategy:
       matrix:
-        manifest: [config, config-esb, config-esb-tdma]
+        manifest: [config, config-esb, config-esb-tdma, config-esb-tdma-fix]
     steps:
       - uses: actions/checkout@v7
 

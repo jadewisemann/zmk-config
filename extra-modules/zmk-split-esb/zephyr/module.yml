@@ -1,0 +1,10 @@
+# Copyright (c) 2025 The ZMK Contributors
+# SPDX-License-Identifier: LicenseRef-Nordic-5-Clause
+
+build:
+  cmake: .
+  kconfig: Kconfig
+  depends:
+    - nrf
+  settings:
+    dts_root: .

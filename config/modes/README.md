@@ -16,7 +16,7 @@ order listed in `scripts/matrix.py`) + the device's own files in
 | `esb.conf` | every ESB build (halves and dongle), on `extra-modules/zmk-feature-split-esb` - radio settings must match |
 | `esb_left.conf` / `esb_right.conf` | ESB peripheral IDs (1 and 2) |
 | `esb_dongle.conf` | ESB dongle |
-| `esb_tdma.conf` | every `esb-tdma` build (TDMA stack, 2 kHz) - radio settings must match |
+| `esb_tdma.conf` | every `esb-tdma` and `esb-tdma-fix` build (TDMA stack, 2 kHz) - radio settings must match |
 | `esb_tdma_half.conf` | both `esb-tdma` halves: idle and crystal settings the TDMA stack needs |
 | `esb_tdma_left.conf` / `esb_tdma_right.conf` | `esb-tdma` peripheral IDs (0 and 1) |
 | `esb_tdma_dongle.conf` | `esb-tdma` dongle |

@@ -9,7 +9,7 @@ in `devices.yaml`:
 
 | keyboard | controller | modes |
 |---|---|---|
-| KLOTZ | nice!nano | `ble`, `bleright`, `bledongle`, `esb`, `esb-tdma` |
+| KLOTZ | nice!nano | `ble`, `bleright`, `bledongle`, `esb`, `esb-tdma`, `esb-tdma-fix` |
 | Urchin | nice!nano | `ble`, `bledongle`, `esb` |
 | TOTEM | XIAO BLE | `ble`, `bledongle`, `esb` |
 | TC36K | Raspberry Pi Pico | `usb` (wired) |
@@ -20,6 +20,7 @@ in `devices.yaml`:
 - `bledongle-debounce`: `bledongle` with the halves registering a press after 1 ms of contact instead of ZMK's default 5 ms (release stays at 5 ms).
 - `esb`: both halves connect to a nice!nano dongle over ESB (lower latency, [badjeff/zmk-feature-split-esb](https://github.com/badjeff/zmk-feature-split-esb)); the dongle plugs in over USB.
 - `esb-tdma` (KLOTZ only, trial): the same topology on the TDMA ESB stack `esb` used before (kumbung01's module and nRF SDK fork), polling at 2 kHz. It does not talk to `esb`; flash all three parts of the same mode.
+- `esb-tdma-fix` (KLOTZ only, trial): `esb-tdma` built from a copy of that stack in `extra-modules/zmk-split-esb`, with two fixes for halves that lose sync or drop a report. Same radio settings as `esb-tdma`, but flash all three parts of the same mode.
 
 Each release attaches every `.uf2` with the release in its name, e.g.
 `klotz-esb-left-v1.2.0.uf2` (or `klotz-esb-left-20261114-2ad5930.uf2` on `latest`), and
