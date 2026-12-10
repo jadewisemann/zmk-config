@@ -2439,8 +2439,18 @@ static void central_prepare_tx(void)
 	bool slot_synced = is_slot_synced(pipe);
 	uint8_t packet_length = sizeof(struct esb_header_dn);
 
+	/* A peripheral that misses DESYNC_LIMIT_MS_PERIPHERAL of slots drops to desync and
+	 * resyncs only from a control packet, but this side only stopped counting it as synced
+	 * after DESYNC_LIMIT_MS_CENTRAL (3 s). In between, every packet to it was data it could
+	 * not use, so any outage over 0.5 s lasted at least 3 s. Send the control packet once the
+	 * pipe has been quiet for the peripheral's limit; the 3 s limit still decides when it
+	 * counts as disconnected. A synced peripheral treats a control packet as an empty one. */
+	bool send_ctrl = !slot_synced ||
+			 NRF_RTC_WRAP(tx_start - slots.last_sync[resolve_pipe(pipe)]) >
+				 k_ms_to_ticks_near32(DESYNC_LIMIT_MS_PERIPHERAL);
+
 	// if slot is out of sync, then send refslot
-	if (!slot_synced) {
+	if (send_ctrl) {
 		packet_length += sizeof(struct esb_ctrl_packet);
 		set_control_packet(tx_packet->data);
 	}
@@ -2450,7 +2460,7 @@ static void central_prepare_tx(void)
 		pipe_info->tx_try = packet_length > sizeof(struct esb_header_dn) ? 1 : 0;
 	}
 
-	pdu->pdu.ctrl = !slot_synced;
+	pdu->pdu.ctrl = send_ctrl;
 	pdu->pdu.length = packet_length;
 	pdu->pdu.sn = pipe_info->sn;
 	pdu->pdu.nesn = pipe_info->nesn;
