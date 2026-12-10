@@ -1,5 +1,5 @@
-# esb-tdma-fix: esb-tdma's TDMA/FHSS stack built from the vendored copy in
-# extra-modules/zmk-split-esb, with its link fixes. Same nRF SDK as
+# esb-tdma-fix and esb-tdma-sync: TDMA/FHSS stacks built from copies in
+# extra-modules/ (zmk-split-esb, zmk-split-esb-sync). Same nRF SDK as
 # config-esb-tdma, but without the module fork that one fetches.
 manifest:
   remotes:

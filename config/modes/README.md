@@ -20,4 +20,7 @@ order listed in `scripts/matrix.py`) + the device's own files in
 | `esb_tdma_half.conf` | both `esb-tdma` halves: idle and crystal settings the TDMA stack needs |
 | `esb_tdma_left.conf` / `esb_tdma_right.conf` | `esb-tdma` peripheral IDs (0 and 1) |
 | `esb_tdma_dongle.conf` | `esb-tdma` dongle |
+| `esb_sync.conf` | every `esb-tdma-sync` build (its own radio options, 2 kHz); its halves also use `esb_tdma_half`, `esb_tdma_left`, `esb_tdma_right` |
+| `esb_sync_dongle.conf` | `esb-tdma-sync` dongle |
+| `esb_sync_log.conf` | `esb-tdma-sync` dongle-log: link statistics over USB serial |
 

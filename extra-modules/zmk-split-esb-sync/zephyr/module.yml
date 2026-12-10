@@ -1,4 +1,4 @@
-name: zmk-split-esb
+name: zmk-split-esb-sync
 build:
   cmake: .
   kconfig: Kconfig
