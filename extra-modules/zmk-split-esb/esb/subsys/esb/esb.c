@@ -168,7 +168,9 @@ struct pipe_info {
 		       */
 	bool sn;
 	bool nesn;
-	uint8_t tx_try;
+	/* Slots in a row without an acknowledgement. The peripheral gives up at
+	 * timeout_count_max (481 at 2 kHz with two halves), so 8 bits would wrap first. */
+	uint16_t tx_try;
 	bool synced;
 	// bool ack_payload; /* State of the transmission of ACK payloads. */
 };
@@ -2542,7 +2544,7 @@ static void central_timeslot_end(void)
 	uint8_t tx_nesn = pipe_info->nesn;
 	uint8_t rx_nesn = rx_pdu->pdu.nesn;
 	uint8_t tx_sn = pipe_info->sn;
-	uint8_t tx_try = pipe_info->tx_try;
+	uint16_t tx_try = pipe_info->tx_try;
 	bool rx_is_ctrl = rx_pdu->pdu.ctrl;
 
 	if (rx_nesn != tx_sn) {
@@ -2903,7 +2905,7 @@ static void peripheral_disabled_rx(void)
 	uint8_t tx_nesn = pipe_info->nesn;
 	uint8_t rx_nesn = rx_pdu->pdu.nesn;
 	uint8_t tx_sn = pipe_info->sn;
-	uint8_t tx_try = pipe_info->tx_try;
+	uint16_t tx_try = pipe_info->tx_try;
 	bool rx_is_ctrl = rx_pdu->pdu.ctrl;
 
 	bool tx_failed = (tx_sn == rx_nesn);
