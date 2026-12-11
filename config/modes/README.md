@@ -23,6 +23,7 @@ order listed in `scripts/matrix.py`) + the device's own files in
 | `esb_sync.conf` | every `esb-tdma-sync` build (its own radio options, 2 kHz); its halves also use `esb_tdma_half`, `esb_tdma_left`, `esb_tdma_right` |
 | `esb_sync_dongle.conf` | `esb-tdma-sync` dongle |
 | `esb_sync_noquiet.conf` | `esb-tdma-sync-noquiet`: without the quiet-pipe rule |
+| `esb_sync_synth.conf` | `esb-tdma-sync-synth`: no quiet-pipe rule, 32 kHz clock from the 32 MHz crystal |
 | `esb_sync_1k.conf` | `esb-tdma-sync-1k`: 1 kHz |
 | `esb_sync_log.conf` | `esb-tdma-sync` dongle-log: link statistics over USB serial |
 

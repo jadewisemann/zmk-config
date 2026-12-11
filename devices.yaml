@@ -20,6 +20,7 @@
 #   esb-tdma-fix  esb-tdma from a vendored copy with its sync and resend fixes (trial)
 #   esb-tdma-sync the TDMA stack from the earlier sync branch, at 2 kHz (trial)
 #   esb-tdma-sync-noquiet / esb-tdma-sync-1k  its variants without the quiet-pipe rule, and at 1 kHz
+#   esb-tdma-sync-synth   noquiet with the 32 kHz clock made from the 32 MHz crystal
 #   usb        one-piece wired keyboard
 
 dongle_board: nice_nano//zmk
@@ -28,7 +29,7 @@ keyboards:
   klotz:
     board: nice_nano//zmk
     shield: klotz
-    modes: [ble, bleright, bledongle, bledongle-debounce, esb, esb-tdma, esb-tdma-fix, esb-tdma-sync, esb-tdma-sync-noquiet, esb-tdma-sync-1k]
+    modes: [ble, bleright, bledongle, bledongle-debounce, esb, esb-tdma, esb-tdma-fix, esb-tdma-sync, esb-tdma-sync-noquiet, esb-tdma-sync-1k, esb-tdma-sync-synth]
 
   urchin:
     board: nice_nano//zmk
