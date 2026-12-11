@@ -3,6 +3,10 @@
 Runs the ESB firmware of the dongle and both halves in a simulator, with the
 real KLOTZ keymap, and checks what the dongle types. No hardware involved.
 
+Here it runs the `esb-tdma-sync` firmware (`extra-modules/zmk-split-esb-sync`).
+`--variant` picks `2k` (esb-tdma-sync), `2k-noquiet` or `1k`; CI runs all three.
+`hw5` and `hw15` use the clocks the KLOTZ halves showed on hardware.
+
 The simulator is [BabbleSim](https://babblesim.github.io) with Zephyr's
 `nrf52_bsim` board: models of the nRF52's RADIO, RTC, TIMER, PPI, EGU and
 clocks run the unmodified firmware, a simulated 2.4 GHz channel connects the

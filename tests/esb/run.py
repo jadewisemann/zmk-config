@@ -4,6 +4,7 @@
     python3 tests/esb/run.py setup <workspace>                  # once: fetch + build the simulator
     python3 tests/esb/run.py test  <workspace>                  # build the firmware, run every scenario
     python3 tests/esb/run.py test  <workspace> --only slow1000  # one scenario
+    python3 tests/esb/run.py test  <workspace> --variant 2k-noquiet
     python3 tests/esb/run.py list
 
 See tests/esb/README.md for what this covers and what it cannot.
@@ -22,14 +23,18 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 MODES = ROOT / "config" / "modes"
-MODULES = [ROOT / "extra-modules" / "hfxo-always-on", ROOT / "extra-modules" / "zmk-split-esb"]
+MANIFEST = "config-esb-tdma-fix"
+MODULES = [ROOT / "extra-modules" / "hfxo-always-on", ROOT / "extra-modules" / "zmk-split-esb-sync"]
 BOARD = "nrf52_bsim//zmk_test_mock"
 DEVICES = ("central", "left", "right")
+# The esb-tdma-sync builds (scripts/matrix.py), the dongle without USB.
 CONFS = {
-    "central": [MODES / "esb.conf", HERE / "central.conf"],
-    "left": [MODES / "esb.conf", MODES / "esb_half.conf", MODES / "esb_left.conf"],
-    "right": [MODES / "esb.conf", MODES / "esb_half.conf", MODES / "esb_right.conf"],
+    "central": [MODES / "esb_sync.conf", HERE / "central.conf"],
+    "left": [MODES / "esb_sync.conf", MODES / "esb_tdma_half.conf", MODES / "esb_tdma_left.conf"],
+    "right": [MODES / "esb_sync.conf", MODES / "esb_tdma_half.conf", MODES / "esb_tdma_right.conf"],
 }
+# Firmware variants, as the esb-tdma-sync* modes: confs added after esb_sync.conf on every device.
+VARIANTS = {"2k": [], "2k-noquiet": [MODES / "esb_sync_noquiet.conf"], "1k": [MODES / "esb_sync_1k.conf"]}
 # HID usage -> what run.py calls the key
 KEYS = {0x50: "Left", 0x0D: "J", 0x2C: "Space", 0x08: "E", 0x0C: "I", 0x15: "R", 0x18: "U", 0x1A: "W", 0x12: "O"}
 
@@ -105,6 +110,12 @@ def make_scenarios():
                                       args={"central": "-xo_drift=1000e-6"}),
         "loss30": cycles_scenario("30 % of all packets lost, clocks apart", SHORT,
                                   args={"left": "-xo_drift=-300e-6", "right": "-xo_drift=200e-6", "phy": LOSS + "0.3"}),
+        # The clocks the KLOTZ halves showed on hardware (-20 and -58 ppm
+        # against the dongle), with the loss a weaker half sees.
+        "hw5": cycles_scenario("hardware clocks (-20 / -58 ppm), 5 % loss", SHORT,
+                               args={"left": "-xo_drift=-20e-6", "right": "-xo_drift=-58e-6", "phy": LOSS + "0.05"}),
+        "hw15": cycles_scenario("hardware clocks (-20 / -58 ppm), 15 % loss", SHORT,
+                                args={"left": "-xo_drift=-20e-6", "right": "-xo_drift=-58e-6", "phy": LOSS + "0.15"}),
         "long": cycles_scenario("12 minutes across the RTC wrap, 5 % loss", LONG,
                                 args={"left": "-xo_drift=30e-6", "right": "-xo_drift=-30e-6", "phy": LOSS + "0.05"}),
         "stall": cycles_scenario("the dongle misses a slot every 3 s and has to restart its slot sequence", SHORT,
@@ -161,9 +172,9 @@ def setup(ws):
     """
     ws.mkdir(parents=True, exist_ok=True)
     if ws != ROOT:
-        shutil.copytree(ROOT / "config-esb", ws / "config-esb", dirs_exist_ok=True)
+        shutil.copytree(ROOT / MANIFEST, ws / MANIFEST, dirs_exist_ok=True)
     if not (ws / ".west").exists():
-        sh(["west", "init", "-l", "config-esb"], cwd=ws)
+        sh(["west", "init", "-l", MANIFEST], cwd=ws)
     sh(["west", "config", "manifest.group-filter", "--", "+babblesim"], cwd=ws)
     sh(["west", "update", "--fetch-opt=--filter=tree:0", "--narrow"], cwd=ws)
     sh(["west", "zephyr-export"], cwd=ws)
@@ -205,11 +216,11 @@ def firmware_key(device, scenario):
     return device, overlay, conf
 
 
-def build(ws, out, key):
+def build(ws, out, key, variant):
     device, overlay, conf = key
     bdir = out / "build" / f"{device}-{hashlib.sha1((overlay + conf).encode()).hexdigest()[:10]}"
     bdir.mkdir(parents=True, exist_ok=True)
-    confs = list(CONFS[device])
+    confs = CONFS[device][:1] + VARIANTS[variant] + CONFS[device][1:]
     if conf:
         (bdir / "extra.conf").write_text(conf + "\n")
         confs.append(bdir / "extra.conf")
@@ -308,14 +319,14 @@ def check(name, scenario, logs):
     return fails
 
 
-def test(ws, out, only):
+def test(ws, out, only, variant):
     scenarios = make_scenarios()
     if only:
         scenarios = {n: scenarios[n] for n in only}
     keys = sorted({firmware_key(d, s) for s in scenarios.values() for d in DEVICES})
     print(f"building {len(keys)} firmware images ...", flush=True)
     with ThreadPoolExecutor(2) as pool:
-        exes = dict(zip(keys, pool.map(lambda k: build(ws, out, k), keys)))
+        exes = dict(zip(keys, pool.map(lambda k: build(ws, out, k, variant), keys)))
     print(f"running {len(scenarios)} scenarios ...", flush=True)
     with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
         logs = dict(zip(scenarios, pool.map(lambda i: run(ws, out, i[0], i[1], exes), scenarios.items())))
@@ -332,6 +343,7 @@ if __name__ == "__main__":
     ap.add_argument("command", choices=["setup", "test", "list"])
     ap.add_argument("workspace", type=Path, nargs="?")
     ap.add_argument("--only", action="append", help="run this scenario (may be repeated)")
+    ap.add_argument("--variant", choices=VARIANTS, default="2k", help="firmware variant (default 2k)")
     a = ap.parse_args()
     if a.command == "list":
         for n, s in make_scenarios().items():
@@ -343,4 +355,4 @@ if __name__ == "__main__":
     if a.command == "setup":
         setup(ws)
     else:
-        sys.exit(test(ws, ws / "esb-test", a.only))
+        sys.exit(test(ws, ws / f"esb-test-{a.variant}", a.only, a.variant))

@@ -9,8 +9,9 @@ on:
       - ".github/workflows/esb-test.yml"
       - "tests/esb/**"
       - "extra-modules/**"
-      - "config-esb/**"
-      - "config/modes/esb*"
+      - "config-esb-tdma-fix/**"
+      - "config/modes/esb_sync*"
+      - "config/modes/esb_tdma_*"
       - "config/keymap/**"
       - "config/devices/klotz/**"
   pull_request:
@@ -18,8 +19,9 @@ on:
       - ".github/workflows/esb-test.yml"
       - "tests/esb/**"
       - "extra-modules/**"
-      - "config-esb/**"
-      - "config/modes/esb*"
+      - "config-esb-tdma-fix/**"
+      - "config/modes/esb_sync*"
+      - "config/modes/esb_tdma_*"
       - "config/keymap/**"
       - "config/devices/klotz/**"
   workflow_dispatch:
@@ -30,8 +32,12 @@ concurrency:
 
 jobs:
   simulate:
-    name: Simulate the link
+    name: Simulate the link (${{ matrix.variant }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [2k, 2k-noquiet, 1k]
     container:
       image: zmkfirmware/zmk-build-arm:stable
     steps:
@@ -51,23 +57,22 @@ jobs:
             nrf/
             nrfxlib/
             optional/
-          key: west-v2-config-esb-${{ hashFiles('config-esb/west.yml') }}
+          key: west-v2-config-esb-tdma-fix-${{ hashFiles('config-esb-tdma-fix/west.yml') }}
           restore-keys: |
-            west-v2-config-esb-
-            west-config-esb-
+            west-v2-config-esb-tdma-fix-
 
       - name: Set up the simulator
         run: python3 tests/esb/run.py setup .
 
       - name: Run the scenarios
-        run: python3 tests/esb/run.py test .
+        run: python3 tests/esb/run.py test . --variant ${{ matrix.variant }}
 
       - name: Keep the logs of a failed run
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: esb-test-logs
+          name: esb-test-logs-${{ matrix.variant }}
           path: |
-            esb-test/**/*.log
+            esb-test-*/**/*.log
             bsim-build.log
           retention-days: 7
