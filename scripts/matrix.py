@@ -15,13 +15,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = {"ble": "config", "bleright": "config", "bledongle": "config", "bledongle-debounce": "config", "usb": "config",
             "esb": "config-esb", "esb-tdma": "config-esb-tdma",
-            "esb-tdma-fix": "config-esb-tdma-fix", "esb-tdma-sync": "config-esb-tdma-fix"}
-NO_BLE = {"esb", "esb-tdma", "esb-tdma-fix", "esb-tdma-sync", "usb"}  # builds without the &bt behavior
+            "esb-tdma-fix": "config-esb-tdma-fix", "esb-tdma-sync": "config-esb-tdma-fix",
+            "esb-tdma-sync-noquiet": "config-esb-tdma-fix", "esb-tdma-sync-1k": "config-esb-tdma-fix"}
+NO_BLE = {"esb", "esb-tdma", "esb-tdma-fix", "esb-tdma-sync", "esb-tdma-sync-noquiet", "esb-tdma-sync-1k", "usb"}  # builds without the &bt behavior
 # Local Zephyr modules (extra-modules/<name>) each mode builds with. Their
 # Kconfig options stay off unless a .conf enables them.
 MODULES = {"esb": ["zmk-feature-split-esb"], "esb-tdma": ["hfxo-always-on"],
            "esb-tdma-fix": ["hfxo-always-on", "zmk-split-esb"],
-           "esb-tdma-sync": ["hfxo-always-on", "zmk-split-esb-sync"]}
+           **{m: ["hfxo-always-on", "zmk-split-esb-sync"]
+              for m in ("esb-tdma-sync", "esb-tdma-sync-noquiet", "esb-tdma-sync-1k")}}
 
 
 def mode(*names):
@@ -64,16 +66,18 @@ def targets(dev_id, dev, dongle_board):
             yield m, "right", board, f"{shield}_right", mode("half", *tdma, "esb_tdma_right") + half, esb
             yield (m, "dongle", dongle_board, "kb_dongle",
                    mode("esb_tdma", "esb_tdma_dongle") + dongle, [f"{d}/dongle.overlay"] + esb)
-        elif m == "esb-tdma-sync":
+        elif m in ("esb-tdma-sync", "esb-tdma-sync-noquiet", "esb-tdma-sync-1k"):
             esb = [f"{d}/esb.overlay"]
-            sync = ["esb_sync", "esb_tdma_half"]
+            # Variants add one conf after esb_sync.conf.
+            variant = {"esb-tdma-sync-noquiet": ["esb_sync_noquiet"], "esb-tdma-sync-1k": ["esb_sync_1k"]}.get(m, [])
+            sync = ["esb_sync", *variant, "esb_tdma_half"]
             yield m, "left", board, f"{shield}_left", mode("half", *sync, "esb_tdma_left", "peripheral") + half, esb
             yield m, "right", board, f"{shield}_right", mode("half", *sync, "esb_tdma_right") + half, esb
             yield (m, "dongle", dongle_board, "kb_dongle",
-                   mode("esb_sync", "esb_sync_dongle") + dongle, [f"{d}/dongle.overlay"] + esb)
+                   mode("esb_sync", *variant, "esb_sync_dongle") + dongle, [f"{d}/dongle.overlay"] + esb)
             # The same dongle with per-half link statistics on a USB serial port.
             yield (m, "dongle-log", dongle_board, "kb_dongle",
-                   mode("esb_sync", "esb_sync_dongle", "esb_sync_log") + dongle, [f"{d}/dongle.overlay"] + esb,
+                   mode("esb_sync", *variant, "esb_sync_dongle", "esb_sync_log") + dongle, [f"{d}/dongle.overlay"] + esb,
                    "zmk-usb-logging")
         elif m == "usb":
             yield m, None, board, shield, optional(f"{d}/usb.conf"), []

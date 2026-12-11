@@ -21,7 +21,9 @@ MODES = {"ble": "BLE", "bleright": "BLE (right central)", "bledongle": "BLE dong
          "bledongle-debounce": "BLE dongle, 1 ms press debounce", "esb": "ESB dongle",
          "esb-tdma": "ESB dongle, 2 kHz TDMA (trial)",
          "esb-tdma-fix": "ESB dongle, 2 kHz TDMA with link fixes (trial)",
-         "esb-tdma-sync": "ESB dongle, 2 kHz TDMA with sync fixes (trial)", "usb": "Wired"}
+         "esb-tdma-sync": "ESB dongle, 2 kHz TDMA with sync fixes (trial)",
+         "esb-tdma-sync-noquiet": "esb-tdma-sync without the quiet-pipe rule (trial)",
+         "esb-tdma-sync-1k": "esb-tdma-sync at 1 kHz (trial)", "usb": "Wired"}
 PARTS = ["left", "right", "dongle"]
 
 dist = Path("dist")
@@ -50,11 +52,11 @@ for kb_id, kb in cfg["keyboards"].items():
         else:
             rows.append(f"| {MODES[m]} | " + " | ".join(link(f"{kb_id}-{m}-{p}", p) for p in PARTS) + " |")
     out += [f"### {kb_id}", "", "| mode | left | right | dongle |", "|---|---|---|---|", *rows]
-    log = link(f"{kb_id}-esb-tdma-sync-dongle-log", "dongle with USB logging")
-    if log:
-        out += ["", f"esb-tdma-sync link diagnostics: {log} (flash it in place of that mode's dongle)"]
+    logs = [f"{m}: {l}" for m in kb["modes"] if (l := link(f"{kb_id}-{m}-dongle-log", "dongle-log"))]
+    if logs:
+        out += ["", "Link diagnostics (flash in place of that mode's dongle): " + " · ".join(logs)]
     resets = [link(f"reset-{kb['board'].split('/')[0]}", "reset")]
-    if kb["board"] != cfg["dongle_board"] and {"bledongle", "bledongle-debounce", "esb", "esb-tdma", "esb-tdma-fix", "esb-tdma-sync"} & set(kb["modes"]):
+    if kb["board"] != cfg["dongle_board"] and {"bledongle", "bledongle-debounce", "esb", "esb-tdma", "esb-tdma-fix", "esb-tdma-sync", "esb-tdma-sync-noquiet", "esb-tdma-sync-1k"} & set(kb["modes"]):
         resets.append(link(f"reset-{cfg['dongle_board'].split('/')[0]}", "reset (dongle)"))
     resets = [r for r in resets if r]
     if resets:

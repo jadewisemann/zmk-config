@@ -122,6 +122,14 @@ config ZMK_ESB_POLLING_RATE
     default 250  if ZMK_ESB_POLLING_RATE_250HZ
     default 125  if ZMK_ESB_POLLING_RATE_125HZ
 
+config ZMK_ESB_QUIET_PIPE_SYNC
+    bool "Above 1 kHz, send the slot parameters to a pipe quiet for 500 ms"
+    default y
+    help
+        Added in this repository, not part of the sync branch, which leaves
+        payload-less polls without slot parameters above 1 kHz. Lets a half
+        that lost sync back in before the central's own 3 s limit.
+
 menu "Hardware selection (alter with care)"
 
 choice ZMK_ESB_SYS_TIMER

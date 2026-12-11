@@ -9,7 +9,7 @@ in `devices.yaml`:
 
 | keyboard | controller | modes |
 |---|---|---|
-| KLOTZ | nice!nano | `ble`, `bleright`, `bledongle`, `esb`, `esb-tdma`, `esb-tdma-fix`, `esb-tdma-sync` |
+| KLOTZ | nice!nano | `ble`, `bleright`, `bledongle`, `esb`, `esb-tdma`, `esb-tdma-fix`, `esb-tdma-sync`, `esb-tdma-sync-noquiet`, `esb-tdma-sync-1k` |
 | Urchin | nice!nano | `ble`, `bledongle`, `esb` |
 | TOTEM | XIAO BLE | `ble`, `bledongle`, `esb` |
 | TC36K | Raspberry Pi Pico | `usb` (wired) |
@@ -21,7 +21,7 @@ in `devices.yaml`:
 - `esb`: both halves connect to a nice!nano dongle over ESB (lower latency, [badjeff/zmk-feature-split-esb](https://github.com/badjeff/zmk-feature-split-esb)); the dongle plugs in over USB.
 - `esb-tdma` (KLOTZ only, trial): the same topology on the TDMA ESB stack `esb` used before (kumbung01's module and nRF SDK fork), polling at 2 kHz. It does not talk to `esb`; flash all three parts of the same mode.
 - `esb-tdma-fix` (KLOTZ only, trial): `esb-tdma` built from a copy of that stack in `extra-modules/zmk-split-esb`, with two fixes for halves that lose sync or drop a report. Same radio settings as `esb-tdma`, but flash all three parts of the same mode.
-- `esb-tdma-sync` (KLOTZ only, trial): the TDMA stack from an earlier branch that fixed why the halves lose sync (`extra-modules/zmk-split-esb-sync`), at 2 kHz. Not tried on hardware; its dongle refuses halves from another build, so flash all three parts from the same release. `klotz-esb-tdma-sync-dongle-log` is the same dongle printing per-half link statistics on a USB serial port.
+- `esb-tdma-sync` (KLOTZ only, trial): the TDMA stack from an earlier branch that fixed why the halves lose sync (`extra-modules/zmk-split-esb-sync`), at 2 kHz. Not tried on hardware; its dongle refuses halves from another build, so flash all three parts from the same release. `esb-tdma-sync-noquiet` leaves out the rule this repository added for quiet halves at 2 kHz, `esb-tdma-sync-1k` runs at 1 kHz as that branch did. Each has a `dongle-log` build: the same dongle printing per-half link statistics on a USB serial port.
 
 Each release attaches every `.uf2` with the release in its name, e.g.
 `klotz-esb-left-v1.2.0.uf2` (or `klotz-esb-left-20261114-2ad5930.uf2` on `latest`), and

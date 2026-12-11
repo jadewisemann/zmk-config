@@ -2743,7 +2743,7 @@ static void central_prepare_tx(void)
 	 * idle synced peripheral still answers every heartbeat (250 ms), so it is
 	 * only this quiet after missing one; this costs nothing on a working link.
 	 * Only on polls without a payload, like the rule above. */
-	if (!is_ctrl && data_length == 0 &&
+	if (IS_ENABLED(CONFIG_ZMK_ESB_QUIET_PIPE_SYNC) && !is_ctrl && data_length == 0 &&
 	    NRF_RTC_WRAP(tx_start - slots.last_sync[resolve_pipe(pipe)]) >
 		    k_ms_to_ticks_near32(DESYNC_LIMIT_MS_PERIPHERAL)) {
 		is_ctrl = true;
